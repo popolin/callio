@@ -15,6 +15,14 @@
     "postinstall": "wxt prepare"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/lint": "^6.9.7",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.43.15",
+    "@uiw/react-codemirror": "^4.25.12",
+    "prettier": "^3.9.10",
     "react": "^19.2.4",
     "react-dom": "^19.2.4"
   },

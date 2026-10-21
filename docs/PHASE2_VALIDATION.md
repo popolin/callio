@@ -1,5 +1,8 @@
 # Phase 2 refinement manual verification
 
+Historical checklist: the Extract tab and automatic extraction path were retired
+in Phase 3. Saved legacy rules are retained and described in the Scripts tab.
+
 Browser checks are pending. Use synthetic credentials. Load the production build
 from `apps/extension/.output/chrome-mv3` as an unpacked extension.
 

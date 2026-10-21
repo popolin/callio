@@ -6,9 +6,21 @@ export default defineContentScript({
     button.textContent = 'Open Callio spike';
     button.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:2147483647;padding:10px';
     button.addEventListener('click', () => {
-      browser.runtime.sendMessage({ type: 'callio:open' }).then((result) => {
-        if (result?.error) button.textContent = result.error;
-      }).catch(() => { button.textContent = 'Reload page after extension reload'; });
+      browser.runtime
+        .sendMessage({ type: 'callio:open' })
+        .then((rawResult) => {
+          const result: unknown = rawResult;
+          if (
+            result &&
+            typeof result === 'object' &&
+            'error' in result &&
+            typeof result.error === 'string'
+          )
+            button.textContent = result.error;
+        })
+        .catch(() => {
+          button.textContent = 'Reload page after extension reload';
+        });
     });
     document.documentElement.append(button);
   },
