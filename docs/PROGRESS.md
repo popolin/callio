@@ -1,11 +1,223 @@
 # Development Progress
 
-## Current Phase
-Phase 2 and the bounded Phase 2.5 UI refinements are implementation-complete.
-The phase is closed for development; Chrome acceptance verification remains pending.
-Do not begin Phase 3 until the pending manual checks are reviewed.
+## Phase 3 closure and handoff — 2026-10-21
+
+Phase 3 implementation work is closed by project decision. Source inspection and
+the static checks below confirm the implemented scope; Chrome runtime acceptance
+is still unverified. This is not a claim that all acceptance criteria passed.
+This section supersedes current-status statements in the historical entries below.
+
+### Completed implementation reviewed
+
+| Requirement                           | Evidence in the current implementation                                                                                                      | Verification status                                              |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Pre-request and Post-response scripts | `main.tsx` sequences `runPreScript`, interpolation, HTTP, then `runPostScript`; the response is stored before post execution.               | Source reviewed; Chrome pending.                                 |
+| Postman compatibility                 | `lib/client/scripts.ts` provides the documented bounded `pm` facade and preserves `context`.                                                | Source reviewed; full Postman compatibility is unsupported.      |
+| Variable propagation and isolation    | Script mutations update `Session.runtimes[environmentId]`, use the existing resolver, and persist through session storage.                  | Source reviewed; consecutive-request and storage checks pending. |
+| Console and assertions                | Worker console events stream over the private bridge; the panel shows stage-tagged logs and post-response assertion results.                | Source reviewed; exception and timeout cases pending.            |
+| CodeMirror integration                | `CodeEditor.tsx` and `variableExtension.ts` provide JSON/JavaScript editing, variable inspection/completion, and local Prettier formatting. | Source reviewed; interaction checks pending.                     |
+| Script persistence                    | `model.ts`, `storage.ts`, and the request Save flow retain optional `preScript`/`postScript` source.                                        | Source reviewed; save/reopen checks pending.                     |
+| Sandbox isolation                     | Manifest sandbox, disposable worker, private MessagePort, result validation, and deadlines remain in place.                                 | Source reviewed; Chrome CSP/API enforcement pending.             |
+| Legacy Extract removal                | No Extract tab or extraction execution remains. Rules are retained as inert migration data and for sensitive response masking.              | Source reviewed; older saved-request checks pending.             |
+
+### Decisions and remaining issues
+
+- Script-generated values stay in environment-specific `chrome.storage.session`;
+  saved script source stays in request definitions. Source containing literal
+  credentials is not automatically sanitized: use variable references in scripts.
+- `pm.environment.set` and `pm.variables.set` both write environment runtime values,
+  rather than separate Postman scopes. `unset` removes runtime overrides only.
+  The exact supported assertions and scope semantics are in `ARCHITECTURE.md`.
+- A later uncaught post-script error discards that invocation's variable mutations
+  and assertion-panel results, including tests already evaluated. Streamed console
+  messages and the HTTP response survive. Pre-request `pm.test` results are not
+  returned to the assertion panel; failed tests are still logged.
+- A request with a pre script needs a literal HTTP(S) origin. Existing host/base-URL
+  placeholders can fail before interpolation, even when saved variables resolve.
+  Scripts cannot change the method or origin. Sandbox initialization failure also
+  leaves a cached rejected runner until the panel reloads.
+- `applyScriptVariables` derives sensitivity from the variable name and can replace
+  an existing explicit sensitivity flag. Values remain session-only, but the
+  classification and masking implications need review.
+- Extract removal is intentional. Old rules do not execute and are not converted
+  automatically; affected requests require deliberate Post-response script migration.
+  Do not restore the Extract execution path to resolve this migration limitation.
+- Collection scripts, auxiliary script HTTP, async `pm.test`, full Postman APIs,
+  concurrent panel merging, and comprehensive resource-exhaustion protection are
+  outside the implemented scope.
+
+### Quality checks at closure
+
+- `npm run format:check`: passed; validates maintained app source/configuration.
+- `npm run lint`: passed with zero errors and six existing hook dependency warnings
+  in `EnvironmentEditor`, `RequestTools`, `SavedRequests`, `SidebarMenu` (two), and `main`.
+- `npm run typecheck`: passed.
+- `npm run build`: passed for Chrome MV3; the side panel chunk is about 826 kB
+  minified and triggers the build's 500 kB warning.
+- No browser interaction was performed and no automated tests were created or run.
+  This handoff changes documentation only; no commits or pushes were made.
+
+### Pending manual verification
+
+1. POST synthetic JSON to Postman Echo; read it with `pm.response.json()` and set
+   `admin_token`. Send a second request with Bearer `{{ admin_token }}`. Repeat
+   with both setters and multiple consecutive sends; confirm echoed values.
+2. Switch environments, switch back, close/reopen the panel, and inspect local and
+   session storage. Confirm isolation, session availability, and no generated token
+   in local storage. Check precedence and `unset` revealing saved definitions on a
+   subsequent request.
+3. Set a pre-script variable used in the same request; confirm interpolation occurs
+   afterward. Exercise pre failure, malformed response JSON, failed assertions,
+   a later exception, cancellation, and timeout; inspect response and console state.
+4. Attempt privileged API and network access from scripts; verify CSP restrictions,
+   worker termination, and successful execution of the next request after timeout.
+5. Save/reopen JSON bodies and both scripts; check formatting errors, placeholder
+   preservation, hover/completion, keyboard editing, undo/redo, and narrow-panel layout.
+6. Open older saved requests. Confirm scripts and unrelated data survive, no Extract
+   UI/execution returns, and retained rules display migration guidance without
+   writing variables. Review sensitive response masking separately.
+
+### Next stage: Code Quality & Refactoring
+
+Begin a separately scoped cleanup stage before Phase 4. Prioritize the six hook
+warnings, execution/state ownership in `entrypoints/sidepanel/main.tsx`, error and
+scope semantics in `lib/client/scripts.ts`, lifecycle handling in `lib/sandbox.ts`,
+and validation/persistence boundaries in `lib/client/context.ts` and `storage.ts`.
+Review CodeMirror reconfiguration and open-tooltip refresh in `CodeEditor.tsx` and
+`variableExtension.ts`; reduce `SavedRequests.tsx` responsibility and investigate
+bundle size. Use `CODE_QUALITY.md` as background, checking its historical claims
+against current code. Fix documented defects in bounded changes, record manual
+acceptance evidence, and preserve the sandbox and storage boundaries. Phase 4
+remains unstarted.
+
+## Historical implementation log
+
+Entries below record earlier states and validation results; they are not the
+current handoff or acceptance status.
+
+## Phase 3 — Retired legacy Extract feature
+
+- Removed the Extract tab, its editor and content indicator, and the automatic
+  response extraction path. Post-response scripts remain the way to read responses
+  and set environment-scoped session variables. The Script Console and assertions
+  are unchanged.
+- Saved `extractions` data and legacy profile login metadata remain readable and
+  persist unchanged. Affected requests show a warning and their rule paths and
+  variable names in the Scripts tab. Rules no longer execute; users must convert them to Post-response
+  scripts. Explicitly sensitive legacy paths still mask echoed response content.
+  Automatic conversion was unsafe because the old 2xx/JSON gate, atomic
+  validation, and explicit sensitivity flag do not map exactly to the current `pm`
+  facade. Existing Post-response scripts are untouched.
+- No browser storage inspection was available in this workspace, so the number of
+  affected saved requests is unknown. Chrome migration checks remain pending.
+
+## Phase 3 — Script Console
+
+- Added `console.log/info/warn/error/debug/clear` to both script stages through
+  the existing disposable worker and MessagePort. Entries stream during execution,
+  so logs before an exception or timeout remain visible. Serialization handles
+  errors, objects, arrays and circular values with depth, count and size limits.
+- Response now has a Console tab with timestamp, stage, level, scrollable message
+  and Clear Console. Logs are memory-only, tied to one Send run, cleared on a new
+  run or request context change, and never sent to storage or a backend.
+- Syntax/runtime/unsupported API errors and timeouts appear as console errors;
+  failed assertions are also logged. Pre failures still stop HTTP; post failures
+  leave the HTTP response inspectable. The existing `pm` facade and resolution
+  sequence are unchanged.
+- Prettier, ESLint (0 errors, 6 existing hook warnings), typechecking, build,
+  `git diff --check`, and a dynamic worker-source parse check passed. Chrome
+  interaction and Postman Echo manual scenarios remain unverified. No automated
+  tests or dependencies were added.
+- Next: manually verify pre/post ordering, objects and circular values, errors,
+  timeout, Clear Console and fresh-run behavior in Chrome. Stop at this feature.
+
+## Removed executable REDACTED placeholders
+
+- Root cause: request sanitization wrote `{{REDACTED}}` into saved sensitive
+  headers, query parameters and JSON fields, while the runtime resolver parsed
+  the same syntax as a variable. These markers then blocked execution.
+- Saved definitions now keep valid variable references and blank sensitive
+  literals instead of writing executable markers. Literal auth credentials remain
+  under the existing environment/request ID key in `chrome.storage.session`;
+  the Bearer editor retains the exact value entered for the active session.
+- Legacy markers in loaded request fields, auth settings and context variables
+  are treated as missing values. The original secrets cannot be recovered and
+  must be re-entered. Other request fields and saved IDs remain intact.
+- Response/cURL output redaction remains in place. Prettier, ESLint (0 errors,
+  6 existing hook warnings), typechecking, build and `git diff --check` passed.
+  Chrome manual verification of literal tokens, references, session reload and
+  persistent storage is still pending; no automated tests were added.
+
+## Bearer Token UX and redaction marker fix
+
+- Bearer Token is now a visible text field. Basic Auth and API Key credential
+  inputs remain masked. The Auth tab no longer has a Clear authentication button;
+  switching to No Auth still deletes that request/environment session credential.
+- Root cause: the privacy layer uses `{{REDACTED}}` as a stored redaction marker,
+  while the resolver treated every `{{...}}` string as a variable. Correct auth
+  references already survived request sanitization; legacy redacted values could
+  therefore surface as `Missing variable: REDACTED`.
+- The resolver now identifies the marker before variable lookup and asks for
+  re-entry. Saved auth markers are blanked on the next save; the Auth editor shows
+  a re-entry message. Literal tokens remain session-only, and missing session
+  tokens report an unavailable-credential message. Existing variable references
+  and environment-isolated session credentials remain intact.
+- Prettier, ESLint (0 errors, 6 existing hook warnings), typechecking, build,
+  and `git diff --check` passed. Chrome/Postman Echo scenarios A–D still need
+  manual verification. No automated tests were added.
+
+## Phase 3 — Postman `pm` compatibility (2026-10-21)
+
+- Added a bounded `pm` facade within the existing sandbox worker while retaining
+  the saved `context` script API and script source unchanged.
+- Supports active-environment/session variable get/set/unset, scoped variable
+  reads/writes, response JSON/text/status access, synchronous tests, and a small
+  documented expectation set. Unsupported methods fail with explicit messages.
+- Pre-request variable updates now precede interpolation. The permission prompt
+  remains in the Send click handler, and scripts cannot change the selected host.
+- Script mutations use the validated bridge and environment-specific session
+  runtime rows. Saved environment definitions and request schemas are unchanged;
+  script-generated values do not enter local storage or a backend.
+- Failed `pm.test` expectations appear in the assertion panel while the HTTP
+  response remains visible. Manual Chrome/Postman Echo verification remains
+  necessary; see Architecture for the exact supported surface and limitations.
+- Prettier, TypeScript typechecking, production build, and `git diff --check`
+  passed. A one-off worker-facade smoke check covered token set/read and passing/
+  failing assertions. ESLint was attempted but cannot run: the repository has no
+  `eslint.config.*` or legacy ESLint configuration. No test suite was added.
+
+## Phase 3 — Request scripts (2026-10-21)
+
+- Added saved request-level pre-request and post-response script editors. Scripts
+  run through the retained opaque-origin sandbox and disposable worker, with a
+  one-second worker deadline and no direct extension or storage API access.
+- Pre scripts can edit request URL path/query, rows and body through a cloned
+  request object, and set session runtime variables. The trusted client validates
+  their output, keeps the original method and host, resolves variables and auth,
+  and uses the existing permission and HTTP executor. Post scripts read response
+  metadata/body, set runtime variables and report pass/fail assertions.
+- Runtime updates use existing environment-specific session storage and resolver
+  precedence. Script source is saved with the request definition; users should
+  reference variables instead of embedding credentials in source.
+- No collection model or privileged auxiliary-request interface exists, so
+  collection scripts and script-initiated HTTP are deferred. No automated tests,
+  new dependencies, backend or later-phase features were added.
+- `npm run typecheck`, `npm run build`, and `git diff --check` passed. Chrome
+  execution, CSP isolation, permission prompts, cancellation and script UI
+  interactions still require manual validation. Phase 2 acceptance also remains
+  pending; the user explicitly requested starting Phase 3 despite its roadmap gate.
+- Next: run manual Chrome checks for pre edits, post assertions/runtime values,
+  failures/timeouts, environment isolation and unchanged request behavior. Stop
+  after Phase 3; do not start Phase 4.
+
+## Historical phase status before closure
+
+Phase 3 request-level scripting is implementation-complete. Chrome acceptance
+verification remains pending for Phase 2 and Phase 3. See the closure handoff above
+for current status and the next stage.
 
 ## Completed
+
 - Request Auth tab supports No Auth, Bearer Token, Basic Auth and API Key.
 - One credential input per field accepts raw values or variable references.
   No hardcoded roles, seeded profiles or Manual/Variable selectors in the client.
@@ -28,6 +240,7 @@ Do not begin Phase 3 until the pending manual checks are reviewed.
 - No new dependencies, automated tests, backend, scripting or later-phase features.
 
 ## Decisions
+
 - Generic request auth replaces reusable profile selection; previous profile metadata
   remains only for compatibility with old saved definitions.
 - Local v1 requests gain optional auth and extraction configuration. Raw credential
@@ -42,6 +255,7 @@ Do not begin Phase 3 until the pending manual checks are reviewed.
   pending; Phase 3 and later phases remain unstarted.
 
 ## Validation — 2026-10-21
+
 - `npm run typecheck`: passed.
 - `npm run build`: passed.
 - `git diff --check`: passed.
@@ -49,6 +263,7 @@ Do not begin Phase 3 until the pending manual checks are reviewed.
 - Manual checklist updated in `docs/PHASE2_VALIDATION.md`.
 
 ## Known limitations
+
 - Unmarked arbitrary secrets in ordinary request text still require explicit
   Sensitive flags. Raw/sensitive body text is omitted on save; use JSON templates.
 - Concurrent panel editing/storage merging is unsupported.
@@ -60,10 +275,12 @@ Do not begin Phase 3 until the pending manual checks are reviewed.
   legacy token variable names can be replaced with user-chosen names in Extract/Auth.
 
 ## Next Steps
+
 Run the Phase 2 and sidebar Chrome manual checklists, record results, and resolve any
 acceptance defects before scoping Phase 3. Do not begin Phase 3 in this handoff.
 
 ## Saved Requests — Unified Creation Menu
+
 - Added a single + icon menu with HTTP Request and Folder choices, keyboard menu
   navigation, Escape/outside dismissal and focus handling.
 - Added persisted nested folders, selection-based creation, immediate inline naming,
@@ -80,8 +297,8 @@ acceptance defects before scoping Phase 3. Do not begin Phase 3 in this handoff.
   Check menu keyboard arrows, Enter/Space, Tab, Escape and outside-click dismissal
   at narrow panel widths. No automated tests or additional protocols were added.
 
-
 ## Sidebar UX Refinement
+
 - Centered the single + icon and retained HTTP Request/Folder creation, including
   selected-folder destinations and immediate inline folder naming.
 - Shared accessible creation/context menus with the requested folder/request action
@@ -106,8 +323,8 @@ acceptance defects before scoping Phase 3. Do not begin Phase 3 in this handoff.
 - No automated tests/frameworks, auth/resolver changes, new protocols or Phase 3 work.
 - Next step: run the manual sidebar checklist. Stop after this refinement.
 
-
 ## Simplified Folder Navigation
+
 - Folder icon/name now form one expand/collapse button, using folder/folder-open
   SVG icons and native Enter/Space behavior with `aria-expanded`.
 - Removed the separate chevron and visible Root control. Top-level items render
@@ -121,6 +338,7 @@ acceptance defects before scoping Phase 3. Do not begin Phase 3 in this handoff.
   dropping onto collapsed folders, and top-level/nested creation. Stop here.
 
 ## Request Editor Header — Phase 2.5
+
 - Replaced redundant title/name field with a globe icon, complete ancestor-folder
   breadcrumbs and prominent inline-editable request name. No Root breadcrumb;
   long paths truncate with a full-path tooltip.
@@ -137,8 +355,8 @@ acceptance defects before scoping Phase 3. Do not begin Phase 3 in this handoff.
   disabled draft Copy Link and working saved links; header layout at narrow widths.
 - Stop after this Phase 2.5 refinement. No Phase 3 work performed.
 
-
 ## Request Variables Panel
+
 - Replaced separate request/runtime editors with a two-column Name/Value table.
   Rows deduplicate request, active-environment, existing global and runtime variables;
   only placeholder references add missing rows, never individual HTTP fields.
@@ -156,6 +374,7 @@ acceptance defects before scoping Phase 3. Do not begin Phase 3 in this handoff.
   request/environment isolation and existing HTTP/body/auth execution.
 
 ## Request Header and Right Toolbar Fixes
+
 - Investigation: no right toolbar or cURL component existed in the checked-out
   source. Variables was mounted only as a request tab; this was a missing feature,
   not a CSS clipping/hidden-state issue. Earlier progress did not establish a
@@ -186,8 +405,8 @@ acceptance defects before scoping Phase 3. Do not begin Phase 3 in this handoff.
   widths, long breadcrumbs, keyboard focus, and unsaved inline naming with Save.
 - No backend, new dependencies, protocol expansion, persistence changes or Phase 3.
 
-
 ## Independent Right Toolbar and Drawers
+
 - Moved RequestTools to wrap the request workspace, with editor, toolbar and drawer
   as layout siblings. Tool content no longer sits underneath the request form.
 - Editor and drawer have independent vertical scrolling. The fixed-width toolbar
@@ -206,8 +425,8 @@ acceptance defects before scoping Phase 3. Do not begin Phase 3 in this handoff.
   variable overrides, and copy redacted cURL reflecting current request data.
 - UI layout refinement only. Stop here; no Phase 3 work.
 
-
 ## Docked and Resizable Right Panel
+
 - Workspace widths >=720px dock the active drawer in its own grid column, leaving
   both editor and panel interactive. Narrower layouts retain the toolbar-accessible
   overlay. ResizeObserver follows available workspace size, not browser width alone.
@@ -226,6 +445,7 @@ acceptance defects before scoping Phase 3. Do not begin Phase 3 in this handoff.
 - Stop after this UI refinement; no Phase 3 or additional features.
 
 ## Corrected Docking and Resizable/Collapsible Left Sidebar
+
 - Investigation: the right drawer used an absolute-positioned fallback below a hard
   720px inner-workspace threshold. Sidebar width and main padding reduced that measured
   width, unnecessarily activating overlay mode. Toolbar also preceded the drawer.
@@ -250,6 +470,7 @@ acceptance defects before scoping Phase 3. Do not begin Phase 3 in this handoff.
 - Actual visual acceptance remains pending. Stop after this refinement; no Phase 3.
 
 ## Final Workspace Layout Refinement
+
 - Moved the compact PanelLeftClose icon into Saved Requests immediately before +,
   centered with the title; collapsed mode displays a narrow PanelLeftOpen rail.
   Existing sidebar state, resizers, local preferences and mounted tree are retained.
@@ -276,6 +497,7 @@ acceptance defects before scoping Phase 3. Do not begin Phase 3 in this handoff.
 - Stop here. No Phase 3, executor, authentication, resolver or drag/drop changes.
 
 ## Environment Management UX Refactoring
+
 - Sidebar now contains only the Environment title, compact selector (including New
   Environment), and an edit-variables icon. Removed the expanded sidebar form.
 - Reused SidebarMenu in the central editor for Rename/Duplicate/Delete; deletion is
@@ -301,6 +523,7 @@ acceptance defects before scoping Phase 3. Do not begin Phase 3 in this handoff.
 - Stop after this environment UX refactoring. No Phase 3 features implemented.
 
 ## Compact Environment Variables Table
+
 - Removed per-row Enabled/Sensitive checkboxes; environment rows are enabled by
   default in the editor and saved as enabled, without changing resolver logic.
 - Added lock and reveal controls overlaid at the right of Value, preserving
@@ -314,6 +537,7 @@ acceptance defects before scoping Phase 3. Do not begin Phase 3 in this handoff.
   No automated tests, execution changes or Phase 3 features added.
 
 ## Environment Default Menu Refinement
+
 - Removed the Default environment checkbox from the Environment Editor and moved
   the action to the existing header menu, before Rename/Duplicate/Delete.
 - The current default is shown as a disabled checked item. Other saved environments
@@ -328,6 +552,7 @@ acceptance defects before scoping Phase 3. Do not begin Phase 3 in this handoff.
 ## Phase 2 / 2.5 Closure Handoff — 2026-10-21
 
 ### Current implementation status
+
 - Development for Phase 2 and its Phase 2.5 UI refinements is complete. Generic
   auth/resolution/extraction, the saved tree, environment editor, request tools, and
   workspace layout are integrated in the production side panel.
@@ -337,6 +562,7 @@ acceptance defects before scoping Phase 3. Do not begin Phase 3 in this handoff.
   credentials, extracted values, and temporary overrides remain session-only.
 
 ### Completed features
+
 - No Auth, Bearer, Basic, and API Key configuration with interpolation in auth and
   every request field; Runtime > Request > Environment > Global precedence.
 - Generic response extraction into environment-isolated runtime variables, including
@@ -351,6 +577,7 @@ acceptance defects before scoping Phase 3. Do not begin Phase 3 in this handoff.
   sensitive/reveal controls, and default/rename/duplicate/delete header actions.
 
 ### Pending tasks and manual verification
+
 - Run `PHASE2_VALIDATION.md` and `SIDEBAR_VALIDATION.md` in Chrome using synthetic
   credentials. Record actual results; typecheck/build do not prove browser behavior.
 - Verify auth interpolation and storage isolation, extraction errors and atomicity,
@@ -365,6 +592,7 @@ acceptance defects before scoping Phase 3. Do not begin Phase 3 in this handoff.
   earlier report of zero saved requests could not be confirmed as data loss.
 
 ### Known issues and limitations
+
 - Request-to-folder movement is drag/drop only after removal of the editor selector;
   there is no dedicated keyboard/touch move command. Folder reorder/move is unsupported.
 - Concurrent extension pages do not merge writes. Local links require the same
@@ -377,6 +605,7 @@ acceptance defects before scoping Phase 3. Do not begin Phase 3 in this handoff.
   project policy, so no claim is made that these manual checks passed.
 
 ### Recommended next steps for the next Copilot session
+
 1. Load `apps/extension/.output/chrome-mv3` unpacked and execute both manual checklists,
    updating them with pass/fail evidence.
 2. Fix only confirmed Phase 2 acceptance defects, rerun typecheck/build, and update

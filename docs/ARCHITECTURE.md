@@ -1,7 +1,9 @@
-# Architecture — Phase 0
+# Callio Architecture
 
-This file was empty at the start of the spike. These decisions cover technical
-feasibility only; they do not define the future product architecture.
+The initial sections record the Phase 0 spike and are historical where superseded
+by later phase sections. The Phase 3 sections describe the current script boundary,
+execution flow, and compatibility limits. Implementation closure does not imply
+that Chrome runtime acceptance has been verified; see `PROGRESS.md`.
 
 ## Extension boundaries
 
@@ -95,8 +97,9 @@ URL and granting that host. See [Chrome permissions API](https://developer.chrom
 `storage.ts` owns versioned `chrome.storage.local` request CRUD under
 `callio:requests:v1`, with shape validation and errors propagated to the UI. No
 responses or history are written. `privacy.ts` sanitizes definitions before writes:
-recognized sensitive header/query/JSON names and explicitly sensitive rows become
-`{{REDACTED}}`; raw and marked-sensitive body text is omitted. Recognizable token
+recognized sensitive header/query/JSON names and explicitly sensitive rows are
+blanked in saved definitions unless they contain a variable reference; raw and
+marked-sensitive body text is omitted. Recognizable token
 patterns are also redacted. Placeholders require manual replacement for execution;
 no interpolation is implemented. Custom secrets must be explicitly marked sensitive.
 Redaction is heuristic, especially for arbitrary URL paths and free-form strings.
@@ -126,22 +129,24 @@ resolves inputs immediately before execution, rejects unresolved placeholders,
 overrides conflicting header/query fields, and retains optional JWT expiry detection.
 No roles or profiles are created or selected by the current UI.
 
-Any request may declare response extractions containing a simple dot path, variable
-name, sensitive flag, and Session scope. Successful JSON responses produce runtime
-variables in the active environment, reusable by any subsequent request. Extraction
-supports all JSON value types and own-property paths, without evaluating scripts.
-All rules validate before committing a single session write; failed extraction
-leaves previous variables unchanged and keeps the HTTP response inspectable.
-Sensitive extracted values are redacted in the response viewer and copied output,
-including custom response keys. Response bodies are never durably stored.
+Post-response scripts handle response values through `pm.response` and
+`pm.environment.set()`. Runtime values remain in the active environment's session
+storage. The retired Extract tab and its automatic execution are gone. Previously
+saved `extractions` arrays are still validated, loaded, copied and saved unchanged;
+affected requests display path/name details in the Scripts tab. They do not run.
+Explicitly sensitive legacy paths still contribute to response masking.
+Automatic conversion cannot preserve the legacy 2xx/JSON gate, atomic path
+validation, and explicit sensitivity flag through the current `pm` API. Users must
+review and rewrite those rules as Post-response scripts; existing script source is
+never overwritten. Response bodies are never durably stored.
 
 `callio:context:v1` in local storage holds environment/global definitions and active/
 default environment IDs. `callio:requests:v1` holds sanitized templates, auth types/
-references and extraction rules. `callio:session:v1` contains sensitive variable
+references, script source, and any retained legacy extraction rules. `callio:session:v1` contains sensitive variable
 values keyed by scope/row ID, environment-specific runtime rows, and raw request
-auth inputs. Non-sensitive extracted values also remain session-only. Save settings,
-request Save, and Send persist context/session edits; successful extraction writes
-session state immediately. Internal cleanup can remove Phase 2 secrets and runtime
+auth inputs. Script-generated values remain session-only. Save settings, request
+Save, and Send persist context/session edits; script updates write session state
+after execution. Internal cleanup can remove Phase 2 secrets and runtime
 values, but the Environment Editor does not expose a clear-session control.
 Chrome's default trusted-context session access remains intact; no content-script
 or sandbox access was added. Panel closure preserves session storage; browser restart
@@ -149,7 +154,8 @@ or extension reload clears it. Concurrent editor merging remains unsupported.
 
 Compatibility code reads previous profile references and converts them into generic
 request auth plus `legacy_<profile-id>_token` session variable references. Associated
-login requests receive ordinary extraction rules. Existing profile credentials are
+login paths remain in profile metadata and are displayed as migration guidance in
+the Scripts tab. Existing profile credentials are
 moved within session storage; profiles are retained only as legacy metadata so old
 unsaved definitions remain recoverable. Saving a migrated request persists its new
 configuration. Missing legacy metadata produces a visible error rather than silently
@@ -184,7 +190,6 @@ one local-storage write. The confirmation lists nested-folder and request counts
 canceling preserves all data. Storage writes still assume a single panel editor.
 No additional protocols or sharing features are introduced.
 
-
 ## Sidebar UX refinement
 
 `SidebarMenu` provides one menu implementation for creation, folder and request
@@ -216,7 +221,6 @@ unsaved-change confirmation and never executes HTTP automatically. Missing local
 items show an error. Links require the same installed extension and local data;
 there is no cross-user/device sharing, backend URL or public resource exposure.
 
-
 ## Request variable table
 
 The Variables drawer projects existing scopes and placeholder references into a
@@ -229,8 +233,8 @@ with sensitive values in the existing session variable map. The resolver applies
 these after saved Request variables and before Runtime, preserving scope precedence.
 They are saved only to session storage through existing settings/Save/Send paths;
 no override values are added to persistent request or environment definitions.
-Reset removes an override. Existing extracted runtime values are supported without
-introducing post-response scripts; a runtime value still takes precedence over an
+Reset removes an override. Existing runtime values remain supported; a runtime
+value still takes precedence over an
 edited request override, which the table explicitly indicates.
 
 ## Workspace panel layout
@@ -266,3 +270,120 @@ copies definition/non-sensitive values only, and leaves all credentials and sens
 session values behind. Delete protects the last environment, confirms the operation,
 clears its scoped session records, and repairs active/default references. No resolver,
 transport, cURL, backend or storage-key migration is introduced by this UI change.
+
+## Phase 3 — Postman script compatibility
+
+The existing opaque-origin sandbox and disposable worker remain the execution
+boundary. A small `pm` facade is created inside each worker invocation. The trusted
+panel sends only the active environment's variable values, scoped resolver values,
+and (for post-response scripts) the actual HTTP response. It never sends raw
+request auth credentials or extension/storage APIs. Script mutations return over
+the existing MessagePort, are validated by the trusted panel, and are written to
+environment-specific `chrome.storage.session` runtime rows. They are never written
+to `chrome.storage.local` or sent to a Callio backend. The one-second worker and
+two-second parent deadlines still apply. The older `context` API remains available.
+
+Supported calls are `pm.environment.get/set/unset`, `pm.variables.get/set`,
+`pm.response.json()/text()` with `code` and `status` after a response,
+`pm.test(name, synchronousCallback)`, and `pm.expect(value).to.equal/eql/include`,
+`.to.be.true/false/ok`, and `.to.have.property`. `get` returns resolved strings
+or `undefined`; `set` accepts JSON-serializable values. `pm.variables.set` and
+`pm.environment.set` both write active-environment runtime values. `unset` removes
+the session runtime value; any saved environment/request/global definition remains.
+Within an invocation, reads see its pending sets/unsets; on subsequent requests,
+removed runtime overrides can reveal the saved definition again. Structured values
+are serialized for storage and subsequent reads return resolved strings. The
+boolean/truthiness assertions are function calls (`.to.be.true()`, `.false()`,
+`.ok()`), unlike Chai's property assertions. `eql` compares JSON serialization;
+it is not a complete Chai deep-equality implementation.
+`pm.response.json()` parses the raw response text and reports malformed JSON.
+Failed expectations become assertion results, separate from the HTTP response.
+Unsupported `pm` members throw an explicit error. Async `pm.test` callbacks,
+collection scripts, `pm.sendRequest`, and full Postman compatibility are unsupported.
+
+Pre-request scripts run before interpolation, so their session values can fill
+placeholders in the same request. The permission prompt still occurs synchronously
+in the Send click handler for the entered host; pre scripts cannot change that host.
+The current pre-script path checks the entered URL before interpolation and needs
+a literal origin; host/base-URL placeholders can fail even if their saved variable
+values are available. This is a known implementation limitation.
+Browser acceptance remains pending, including CSP behavior and the two-request
+Postman Echo token flow.
+
+### Script Console
+
+The disposable worker supplies script code with a local `console` facade. It
+formats up to ten arguments per call, caps nesting and message length, and sends
+bounded entries through the existing sandbox MessagePort before the script's final
+result. The trusted panel tags each entry with the current run and script stage.
+`console.clear()` clears that run's in-memory entries. Errors, timeouts and failed
+assertions are shown in the Response Console tab; post-script errors do not remove
+the received HTTP response. No console entry is persisted or sent to another
+service. A script that explicitly logs a secret displays that value locally.
+
+### Execution and variable flow
+
+`entrypoints/sidepanel/main.tsx` owns Send orchestration. It captures the active
+environment and guards concurrent sends. Host permission acquisition stays in
+the user gesture path. When a pre script exists, `lib/client/scripts.ts` sends a
+cloned request and scoped variable values to the worker. Returned request fields
+and mutations are validated in the trusted panel; method and origin stay fixed.
+Mutations are applied before `prepareRequest` interpolates URL, params, headers,
+body, and auth. The existing HTTP executor receives that prepared snapshot.
+
+Resolver precedence is `Runtime > Request > Environment > Global`, with temporary
+request overrides in the Request scope. `pm.environment.get` reads environment/runtime
+values; `pm.variables.get` reads the complete scoped view. Both setters use the same
+environment runtime destination. The existing `context` API is preserved without
+rewriting saved scripts. Generated values are persisted in `chrome.storage.session`
+only; saved definitions and local script source are separate from those values.
+Literal secrets embedded in saved source are not automatically removed.
+
+The HTTP response and executed snapshot are stored before the post script runs.
+The post worker receives actual response text/status and scoped values; its valid
+updates are saved to session storage for subsequent requests. A failed `pm.test`
+is captured without throwing out the HTTP response. An uncaught script error or
+timeout rejects that invocation: its pending mutations and assertion-panel results
+are not committed, but earlier streamed console output remains. Pre-script failure
+stops HTTP; post-script failure leaves the received response inspectable. Pre-script
+assertions currently are not returned to the assertion panel. Sensitivity for
+script writes is derived from names, which can overwrite an existing explicit flag;
+the values nevertheless remain session-only. These are recorded follow-up issues.
+
+### Sandbox lifecycle and limits
+
+`lib/sandbox.ts` uses a private MessageChannel with correlation IDs, console event
+checks, a three-second connection deadline, and a two-second response deadline.
+`public/sandbox.js` accepts connection setup from its parent only and creates a
+fresh worker for each invocation, terminating it on completion or after one second.
+Dynamic evaluation occurs only inside that worker. The manifest sandbox CSP denies
+network/resource access except the bundled scripts and blob workers; privileged
+extension pages retain the default MV3 CSP. Chrome enforcement still needs manual
+verification. The sandbox receives values intentionally exposed by the script API,
+not Chrome/storage handles or request auth configuration. An echoed response may
+itself contain credentials.
+
+Validation bounds variable count/value size and console formatting; this is not a
+comprehensive memory/message exhaustion defense. A failed initial sandbox runner
+promise currently stays cached until panel reload. Both limitations belong to the
+next quality review rather than a claim of production security verification.
+
+### Editors, persistence, and Extract retirement
+
+`CodeEditor.tsx` wraps CodeMirror 6 for lightweight single-line fields and JSON/JS
+editors. `variableExtension.ts` reuses the resolver for highlighting, inspection,
+and completion. Local browser-compatible Prettier modules format on explicit
+action; errors preserve input and reference comparisons reject formatting that
+changes variable expressions. Editing, formatting, and completion never execute
+scripts. JavaScript continues through the sandbox on Send.
+
+Script source remains in optional `preScript`/`postScript` request fields, validated
+by `storage.ts` and saved under the existing request ID/schema. Collapsible editors
+change visibility only. Browser save/reopen, selection/undo, formatting, tooltip
+refresh, and narrow-panel behavior still need acceptance checks.
+
+Extract's UI and variable-writing execution are removed intentionally. Legacy rule
+data is retained and displayed for deliberate migration to post scripts; sensitive
+paths still support response masking. Do not reintroduce extraction execution or
+overwrite existing scripts to conceal the migration limitation. The next stage is
+Code Quality & Refactoring before any Phase 4 backend work.
