@@ -3,7 +3,7 @@ import { defineConfig } from 'wxt';
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   manifest: {
-    name: 'Callio — Phase 0',
+    name: 'Callio — API Client',
     minimum_chrome_version: '116',
     permissions: [
       'sidePanel',
@@ -14,8 +14,10 @@ export default defineConfig({
       "http://127.0.0.1/*",
       "https://postman-echo.com/*",
     ],
+    // Declare eligibility for arbitrary APIs; Send requests only the chosen host.
+    optional_host_permissions: ['http://*/*', 'https://*/*'],
     action: {
-      default_title: 'Open Callio spike'
+      default_title: 'Open Callio'
     },
     sandbox: {
       pages: ['sandbox.html']
