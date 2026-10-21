@@ -17,7 +17,7 @@ export async function executeHttp(request: RequestDefinition, signal: AbortSigna
     if (!headers.has('content-type')) headers.set('Content-Type', 'application/json');
   }
   if (body !== undefined && request.body.mode === 'raw' && !headers.has('content-type')) headers.set('Content-Type', 'text/plain');
-  if (/\{\{|%7b%7b/i.test(url.href + JSON.stringify([...headers]) + (body ?? ''))) throw new Error('Replace saved placeholders before sending; variable resolution is not available yet.');
+  if (/\{\{|%7b%7b/i.test(url.href + JSON.stringify([...headers]) + (body ?? ''))) throw new Error('Unresolved placeholders remain in the request.');
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal.addEventListener('abort', abort, { once: true });

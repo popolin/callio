@@ -1,8 +1,17 @@
 export const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 export type Method = typeof methods[number];
 export type Pair = { id: string; key: string; value: string; enabled: boolean; sensitive: boolean };
+export type RequestAuth = {
+  type: 'none' | 'bearer' | 'basic' | 'apiKey';
+  token: string; username: string; password: string; key: string; location: 'header' | 'query';
+};
+export const noAuth = (): RequestAuth => ({ type: 'none', token: '', username: '', password: '', key: 'X-API-Key', location: 'header' });
+export type ResponseExtraction = { id: string; path: string; name: string; sensitive: boolean; scope: 'session' };
 export type RequestDefinition = {
+  type: 'http'; folderId?: string | null;
   id: string; name: string; method: Method; url: string;
+  variables?: Pair[]; authProfileId?: string; // Legacy profile reference, migrated when loaded.
+  auth?: RequestAuth; extractions?: ResponseExtraction[];
   params: Pair[]; headers: Pair[]; body: { mode: 'none' | 'json' | 'raw'; text: string; sensitive: boolean };
 };
 export type HttpResponse = {
@@ -11,7 +20,7 @@ export type HttpResponse = {
 };
 export const pair = (): Pair => ({ id: crypto.randomUUID(), key: '', value: '', enabled: true, sensitive: false });
 export const newRequest = (): RequestDefinition => ({
-  id: crypto.randomUUID(), name: 'Untitled request', method: 'GET',
+  type: 'http', folderId: null, id: crypto.randomUUID(), name: 'Untitled request', method: 'GET',
   url: 'https://postman-echo.com/get', params: [], headers: [], body: { mode: 'none', text: '', sensitive: false },
 });
 export function requestUrl(request: RequestDefinition, allowPlaceholders = false): URL {
