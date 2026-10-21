@@ -1,3 +1,4 @@
+import { fetchLocal } from './transport';
 export type Role = 'admin' | 'customer';
 export type RequestData = { url: string; headers: Record<string, string>; body: unknown };
 export type ResponseData = { status: number; body: unknown };
@@ -19,6 +20,6 @@ export async function execute(request: RequestData, role: Role, storage: Session
   const headers = new Headers(request.headers);
   headers.set('Authorization', `Bearer ${token}`);
   headers.set('Content-Type', 'application/json');
-  const response = await fetch(url, { method: 'POST', headers, body: JSON.stringify(request.body), credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(5000) });
+  const response = await fetchLocal(url, { method: 'POST', headers, body: JSON.stringify(request.body), signal: AbortSignal.timeout(5000) });
   return { status: response.status, body: await response.json() };
 }

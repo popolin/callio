@@ -1,50 +1,68 @@
 # Development Progress
 
 ## Current Phase
-Phase 0 — Technical Feasibility Spike. Implementation complete; browser and real
-localhost feasibility validation remain blocked/pending. Phase 1 has not started.
+Phase 1 — Core API Client implemented. Typecheck and production build pass;
+Chrome acceptance verification remains pending. Stop at Phase 1.
 
 ## Completed
-- [x] Read project instructions and implement-phase skill.
-- [x] WXT/React MV3 side panel; removed starter popup conflict.
-- [x] Loopback-only HTTP executor with custom headers and selected Bearer token.
-- [x] Separate synthetic Admin and Customer keys in chrome.storage.session.
-- [x] Sandboxed pre/post scripts in fresh workers, private MessagePort bridge,
-      error propagation, and bounded execution time.
-- [x] GitHub PR button → background message → sidePanel.open implementation.
-- [x] Strict typecheck, production build, and manual smoke checklist.
+- [x] React/WXT MV3 side panel with a responsive saved-request list and editor.
+- [x] GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS; editable URL; enabled/disabled
+      query and header rows; JSON, raw text, and no-body modes.
+- [x] Local HTTP execution with host-specific permission requests, cancellation,
+      30-second timeout, loading state, and network/permission/JSON error messages.
+- [x] Response status, elapsed time including body reading, decoded body byte size,
+      formatted JSON or text, headers, and redacted copying. Non-2xx responses remain
+      inspectable responses rather than network errors.
+- [x] Named local request CRUD in chrome.storage.local, deletion/discard confirmation,
+      schema checks, and visible storage errors. No response/history persistence.
+- [x] Sensitive row flags, recognizable-secret redaction, placeholders on save, and
+      omission of raw/sensitive bodies. Response redaction leaves raw data unchanged.
+- [x] Preserved Phase 0 tools, isolated runtime, role tokens, and GitHub open action.
+      Phase 0 and Phase 1 share the local fetch transport.
+- [x] No backend, database, new dependencies, automated tests, or later-phase features.
 
 ## Last Validation — 2026-10-21
 - `npm run typecheck`: passed.
 - `npm run build`: passed.
-- Automated tests and test commands removed at the user’s request; defer tests for now.
-- Initial real localhost integration attempt: blocked with `listen EPERM` by the
-  execution sandbox. Request to run `npm test` outside the sandbox was declined.
-- Chrome runtime smoke test: not run. React rendering in the actual side panel,
-  Chrome session storage, host permissions/no-CORS localhost access, sandbox CSP
-  including blob workers/network denial, and GitHub user-gesture opening are
-  not yet verified in Chrome. Build and typecheck do not establish those results.
+- `git diff --check`: passed.
+- Inspected generated MV3 manifest: side panel, existing localhost/Postman Echo hosts,
+  optional HTTP(S) hosts, sandbox CSP, and GitHub content script retained.
+- User reports Phase 0 HTTP execution through Postman Echo was successfully verified.
+  Older progress described loopback-only behavior; inspected code already used Echo.
+- Chrome Phase 1 execution, storage reload, permissions, clipboard, and visual checks:
+  not run in this session. Build/typecheck do not establish browser acceptance.
 
 ## Decisions
-- Existing npm workspace/lockfile retained despite instructions mentioning pnpm.
-- HTTP stays inside the extension; no backend/proxy/database.
-- Fixed synthetic loopback GET/JSON endpoint; no full API Client UI.
-- Session-only role keys; scripts do not receive stored credentials.
-- Opaque-origin manifest sandbox + disposable worker per invocation. Details and
-  platform references are in ARCHITECTURE.md.
+- Retained npm workspaces, strict TypeScript, WXT, React, and lightweight CSS.
+- Separate typed request model, privacy helpers, HTTP execution, storage, and UI.
+- Requests execute inside the extension; cookies are omitted and redirects blocked.
+  GET/HEAD bodies are retained in the editor but omitted from execution.
+- Optional HTTP(S) manifest patterns allow arbitrary APIs without granting all hosts.
+  Send requests only the selected host directly in its click handler; Chrome host
+  grants cover a scheme/hostname, including all ports, rather than individual URLs.
+- Saved definitions use `callio:requests:v1`. Runtime credentials remain in memory;
+  recognized sensitive fields become `{{REDACTED}}`. Raw and marked-sensitive body
+  text is omitted. Placeholders are templates only; users replace them manually.
+- Phase 0 scripts/session tokens remain in separate tools and do not run through
+  the new request editor.
 
-## Blockers and limitations
-- PRODUCT_SPEC.md, ARCHITECTURE.md, and ROADMAP.md were empty on arrival. Used
-  the user's explicit six Phase 0 requirements as scope; product spec and roadmap
-  remain untouched. The previous progress file claimed Phase 2 work without code
-  or validation evidence and has been corrected to match this repository.
-- Listening sockets require permission unavailable in this execution session.
-- Chrome browser checks remain required before a feasibility conclusion.
-- GitHub soft navigation, memory/response-size limits, arbitrary methods/bodies,
-  script editing, real authentication, and environment management are outside this
-  minimal spike. A full page load is required on a PR page for the injected button.
+## Known limitations
+- Redaction is heuristic. Mark custom private fields/body Sensitive; arbitrary
+  secrets in unrecognized names, URL paths, or ordinary text cannot be guaranteed
+  detectable. Inspect definitions before saving. Raw bodies are never persisted.
+- Chrome controls forbidden headers; common controlled header names produce a
+  clear error. Cookie-based requests and redirects are deliberately unsupported.
+- Response size is decoded body bytes, excluding headers and compressed wire size.
+  Bodies are held in memory and displayed as text/JSON; binary previews, streaming,
+  large-response limits, and syntax highlighting are deferred.
+- Chrome can report network/TLS/redirect failures indistinguishably; the UI lists
+  likely causes without asserting a diagnosis.
+- Storage writes are intended for one panel at a time; no concurrent-edit merging.
+- ROADMAP.md is empty; used the explicit Phase 1 request and PRODUCT_SPEC phase list.
+- No environments, authentication manager, variable resolution, import/export,
+  sharing, backend, or scripting editor added.
 
 ## Next Steps
-Run `npm run mock:phase0` in a permitted local environment and complete
-`docs/PHASE0_VALIDATION.md` in Chrome. Record evidence and resolve any Phase 0
-failures. Stop at Phase 0; do not begin Phase 1 without a new request.
+Complete `docs/PHASE1_VALIDATION.md` in Chrome with synthetic data and record the
+results here. Existing Phase 0 sandbox/GitHub checks remain in PHASE0_VALIDATION.md;
+select **Phase 0 tools** before following that checklist. Do not begin Phase 2.

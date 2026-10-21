@@ -1,0 +1,28 @@
+export const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
+export type Method = typeof methods[number];
+export type Pair = { id: string; key: string; value: string; enabled: boolean; sensitive: boolean };
+export type RequestDefinition = {
+  id: string; name: string; method: Method; url: string;
+  params: Pair[]; headers: Pair[]; body: { mode: 'none' | 'json' | 'raw'; text: string; sensitive: boolean };
+};
+export type HttpResponse = {
+  status: number; statusText: string; duration: number; size: number;
+  headers: Record<string, string>; text: string; json: unknown; isJson: boolean; warning?: string;
+};
+export const pair = (): Pair => ({ id: crypto.randomUUID(), key: '', value: '', enabled: true, sensitive: false });
+export const newRequest = (): RequestDefinition => ({
+  id: crypto.randomUUID(), name: 'Untitled request', method: 'GET',
+  url: 'https://postman-echo.com/get', params: [], headers: [], body: { mode: 'none', text: '', sensitive: false },
+});
+export function requestUrl(request: RequestDefinition, allowPlaceholders = false): URL {
+  if (!allowPlaceholders && /\{\{|%7b%7b/i.test(request.url)) throw new Error('Replace URL placeholders before sending.');
+  let url: URL;
+  try { url = new URL(request.url); } catch { throw new Error('Enter a complete HTTP or HTTPS URL.'); }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+    throw new Error('Use HTTP(S) without credentials in the URL.');
+  }
+  url.hash = '';
+  for (const row of request.params) if (row.enabled && row.key) url.searchParams.append(row.key, row.value);
+  return url;
+}
+export const hostPattern = (url: URL) => `${url.protocol}//${url.hostname}/*`;

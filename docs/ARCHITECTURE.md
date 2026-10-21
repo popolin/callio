@@ -66,3 +66,43 @@ Phase 0 feasible. No backend, database, proxy, or Phase 1 features were added.
 - [Manifest sandbox](https://developer.chrome.com/docs/extensions/reference/manifest/sandbox)
 - [Session storage](https://developer.chrome.com/docs/extensions/reference/api/storage)
 - [Extension cross-origin requests](https://developer.chrome.com/docs/extensions/develop/concepts/network-requests)
+
+## Phase 1 — Core API client
+
+The main side panel is now the API client; **Phase 0 tools** retains the original
+sandbox/token-session feasibility interface. Earlier Phase 0 transport descriptions
+above are historical: the retained spike targets Postman Echo's `/post` endpoint.
+Its HTTP execution and the new client share `lib/transport.ts`, enforcing local
+fetch with cookies omitted, redirects blocked, and caching disabled. The original
+spike retains its five-second timeout and separate synthetic role-token handling.
+
+`lib/client/model.ts` defines the request definition (stable ID, name, method, URL,
+parameter/header rows and body mode) and response metadata. No future-feature
+scaffolding or variable resolver is introduced. `http.ts` validates requests,
+checks host permission, creates Headers, validates JSON bodies, and executes with
+a cancellable 30-second deadline. GET/HEAD omit bodies. Responses preserve their
+raw text/parsed JSON in memory, including non-2xx statuses; malformed declared JSON
+produces a warning with the text still accessible. Timing includes body reading;
+size is decoded body bytes, excluding response headers.
+
+The manifest retains localhost, 127.0.0.1, and Postman Echo host access. Optional
+`http://*/*` and `https://*/*` declare eligibility for arbitrary APIs, without
+install-time unrestricted access. The Send click calls permissions.request for
+only the selected scheme/hostname before awaiting, preserving user activation.
+The executor checks the grant again. Redirects require manually entering the final
+URL and granting that host. See [Chrome permissions API](https://developer.chrome.com/docs/extensions/reference/api/permissions).
+
+`storage.ts` owns versioned `chrome.storage.local` request CRUD under
+`callio:requests:v1`, with shape validation and errors propagated to the UI. No
+responses or history are written. `privacy.ts` sanitizes definitions before writes:
+recognized sensitive header/query/JSON names and explicitly sensitive rows become
+`{{REDACTED}}`; raw and marked-sensitive body text is omitted. Recognizable token
+patterns are also redacted. Placeholders require manual replacement for execution;
+no interpolation is implemented. Custom secrets must be explicitly marked sensitive.
+Redaction is heuristic, especially for arbitrary URL paths and free-form strings.
+
+Response rendering and copying use a separate redacted representation, including
+recognized keys/patterns and known sensitive input values echoed back by an API.
+Raw response objects remain unchanged and are never rendered as HTML. The UI uses
+plain React and CSS, with a stacked saved-request list at narrow side-panel widths.
+No dependencies, backend, authentication manager, or later-phase features added.
