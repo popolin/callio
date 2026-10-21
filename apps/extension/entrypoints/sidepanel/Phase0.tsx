@@ -73,7 +73,7 @@ export function Phase0() {
         src="/sandbox.html"
         onLoad={(e) => {
           runner.current = connectSandbox(e.currentTarget);
-          void runner.current.catch(() => {});
+          void runner.current.catch(() => undefined);
         }}
       />
     </main>

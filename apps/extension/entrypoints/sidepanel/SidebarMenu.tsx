@@ -1,4 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 export type SidebarAction =
   | { label: string; icon?: ReactNode; run: () => void; danger?: boolean; disabled?: boolean }
@@ -33,10 +41,13 @@ export function SidebarMenu({
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ top: 0, left: 0 });
-  const close = (restore = false) => {
-    onClose();
-    if (restore) trigger.current?.focus();
-  };
+  const close = useCallback(
+    (restore = false) => {
+      onClose();
+      if (restore) trigger.current?.focus();
+    },
+    [onClose],
+  );
   useLayoutEffect(() => {
     if (!open) return;
     const anchor = trigger.current!.getBoundingClientRect();
@@ -78,10 +89,10 @@ export function SidebarMenu({
       window.removeEventListener('resize', scroll);
       document.removeEventListener('scroll', scroll, true);
     };
-  }, [open]);
+  }, [open, close]);
   useEffect(() => {
     if (disabled && open) onClose();
-  }, [disabled, open]);
+  }, [disabled, open, onClose]);
   return (
     <>
       <button

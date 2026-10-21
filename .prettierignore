@@ -3,4 +3,5 @@
 **/.output/
 **/dist/
 **/coverage/
+apps/extension/public/sandbox.js
 package-lock.json

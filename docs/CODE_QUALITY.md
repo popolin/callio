@@ -1,13 +1,13 @@
 # Code quality baseline — 2026-10-21
 
-The workspace uses ESLint flat config with `@eslint/js`, type-aware `typescript-eslint` recommended rules, React Hooks recommended rules for side panel components, and `eslint-config-prettier`. Generated WXT/build output, dependencies, and the copied sandbox script are excluded from linting. Prettier runs over maintained app source and configuration through the root `format` and `format:check` scripts; documentation and the lockfile are outside that formatting command.
+The workspace uses ESLint flat config with `@eslint/js`, type-aware `typescript-eslint` recommended and stylistic rules, React Hooks recommended rules for side panel components, and `eslint-config-prettier`. The existing type-alias convention is retained. Generated WXT/build output, dependencies, and the copied sandbox script are excluded from linting and formatting. Prettier runs over maintained app source and configuration through the root `format` and `format:check` scripts; documentation and the lockfile are outside that formatting command.
 
 Type-aware linting exposed untrusted storage, runtime message, sandbox message, and script result reads. Those boundaries now check unknown values before accessing fields. The old Phase 0 button explicitly discards its async handler result. No persistence keys, request preparation, authentication precedence, or sandbox protocol were changed.
 
 ## Gates
 
 - `npm run format`: passed.
-- `npm run lint`: passed with six React Hook dependency warnings and zero errors.
+- `npm run lint -- --max-warnings 0`: passed with zero warnings and zero errors.
 - `npm run typecheck`: passed.
 - `npm run build`: passed for Chrome MV3.
 - `git diff --check`: passed.
@@ -16,7 +16,7 @@ No automated tests were added, per project policy. Browser acceptance in the exi
 
 ## Remaining lint findings
 
-Six `react-hooks/exhaustive-deps` warnings remain in `EnvironmentEditor`, `RequestTools`, `SavedRequests`, `SidebarMenu` (two), and `main`. The effects close over callbacks whose identities change during render. Adding those callbacks to dependency lists without stabilizing them could repeatedly attach listeners or trigger navigation and focus effects. Stabilize the callback ownership and effect lifecycle in a focused pass, then make lint warning-free. The recursive `SavedRequests` tree is a file-scoped exception to `react-hooks/refs`: its refs are read inside event handlers and ref callbacks created by the tree builder, not while deriving rendered output.
+None. The six React Hook dependency warnings were resolved by including the referenced values and stabilizing callbacks where needed. The recursive `SavedRequests` tree retains a file-scoped exception to `react-hooks/refs`: its refs are read inside event handlers and ref callbacks created by the tree builder, not while deriving rendered output.
 
 ## Prioritized cleanup pass
 

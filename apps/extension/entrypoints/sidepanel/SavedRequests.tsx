@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { RequestDefinition } from '../../lib/client/model';
 import {
   deleteRequest,
@@ -89,15 +89,18 @@ export function SavedRequests({
   const itemButtons = useRef(new Map<string, HTMLButtonElement>());
   const sidebar = useRef<HTMLElement>(null);
   const selection = folders.some((f) => f.id === selected) ? selected : null;
-  const expandAncestors = (id: string | null) =>
-    setCollapsed((value) => {
-      const next = new Set(value);
-      while (id) {
-        next.delete(id);
-        id = folders.find((f) => f.id === id)?.parentId ?? null;
-      }
-      return next;
-    });
+  const expandAncestors = useCallback(
+    (id: string | null) =>
+      setCollapsed((value) => {
+        const next = new Set(value);
+        while (id) {
+          next.delete(id);
+          id = folders.find((f) => f.id === id)?.parentId ?? null;
+        }
+        return next;
+      }),
+    [folders],
+  );
   useEffect(() => {
     if (!editing && !disabled && restoreFocus.current) {
       itemButtons.current.get(restoreFocus.current)?.focus();
@@ -127,7 +130,7 @@ export function SavedRequests({
     navigate();
     window.addEventListener('hashchange', navigate);
     return () => window.removeEventListener('hashchange', navigate);
-  }, [ready, folders, requests, currentId]);
+  }, [ready, folders, requests, currentId, expandAncestors]);
   const stopDrag = () => {
     draggedId.current = null;
     setDragging(null);
