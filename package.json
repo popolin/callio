@@ -1,0 +1,18 @@
+{
+  "name": "callio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A lightweight API client for developers and teams",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=apps/extension",
+    "build": "npm run build --workspace=apps/extension",
+    "typecheck": "npm run compile --workspace=apps/extension",
+    "mock:phase0": "node apps/extension/scripts/mock-server.mjs"
+  },
+  "license": "MIT"
+}
