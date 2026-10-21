@@ -70,7 +70,7 @@ export function EnvironmentEditor({
         (renaming && name !== draft.name) ||
         !config.environments.some((row) => row.id === draft.id),
     );
-  }, [signature, baseline, renaming, name, config.environments]);
+  }, [signature, baseline, renaming, name, config.environments, draft.id, draft.name, onDirty]);
   function validateName(value: string) {
     if (!value.trim()) throw new Error('Enter an environment name.');
     if (
@@ -223,7 +223,7 @@ export function EnvironmentEditor({
                         </svg>
                       ),
                       disabled: true,
-                      run: () => {},
+                      run: () => undefined,
                     }
                   : {
                       label: 'Set as default',

@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -69,25 +70,25 @@ export function RequestTools({
       .catch(() => setWidthError('Could not load the preferred panel width.'));
     return () => observer.disconnect();
   }, []);
-  function persistWidth(width: number) {
+  const persistWidth = useCallback((width: number) => {
     widthEdited.current = true;
     setPreferredWidth(width);
     setWidthError('');
     void browser.storage.local
       .set({ 'callio:drawer-width:v1': width })
       .catch(() => setWidthError('Could not save the preferred panel width.'));
-  }
-  function finishResize() {
+  }, []);
+  const finishResize = useCallback(() => {
     if (!drag.current) return;
     persistWidth(drag.current.latest);
     drag.current = null;
     setResizing(false);
-  }
-  function close() {
+  }, [persistWidth]);
+  const close = useCallback(() => {
     finishResize();
     setActive(null);
     (active === 'variables' ? variablesButton : codeButton).current?.focus();
-  }
+  }, [active, finishResize]);
   useEffect(() => {
     if (!active) return;
     drawer.current?.focus();
@@ -103,7 +104,7 @@ export function RequestTools({
     };
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);
-  }, [active]);
+  }, [active, close]);
   let currentSnippet = '',
     currentError = '',
     executedSnippet = '';

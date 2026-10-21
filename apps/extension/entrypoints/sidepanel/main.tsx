@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   methods,
@@ -212,22 +212,25 @@ function App() {
     setRequest((value) => ({ ...value, ...patch }));
     setNotice('');
   }
-  function open(next: RequestDefinition, isSaved = false) {
-    if (busyRef.current || saving) return false;
-    const initial = newRequest();
-    const pristine =
-      JSON.stringify({ ...request, id: '' }) === JSON.stringify({ ...initial, id: '' });
-    if (dirty && !pristine && !confirm('Discard unsaved changes?')) return false;
-    setRequest(structuredClone(next));
-    setExpandedScripts({ pre: false, post: false });
-    setBaseline(isSaved ? JSON.stringify(next) : '');
-    setResult(null);
-    runIdRef.current = null;
-    setConsoleEntries([]);
-    setError('');
-    setNotice('');
-    return true;
-  }
+  const open = useCallback(
+    (next: RequestDefinition, isSaved = false) => {
+      if (busyRef.current || saving) return false;
+      const initial = newRequest();
+      const pristine =
+        JSON.stringify({ ...request, id: '' }) === JSON.stringify({ ...initial, id: '' });
+      if (dirty && !pristine && !confirm('Discard unsaved changes?')) return false;
+      setRequest(structuredClone(next));
+      setExpandedScripts({ pre: false, post: false });
+      setBaseline(isSaved ? JSON.stringify(next) : '');
+      setResult(null);
+      runIdRef.current = null;
+      setConsoleEntries([]);
+      setError('');
+      setNotice('');
+      return true;
+    },
+    [saving, request, dirty],
+  );
   useEffect(() => {
     if (!ready) return;
     const navigate = () => {
@@ -250,7 +253,7 @@ function App() {
     navigate();
     window.addEventListener('hashchange', navigate);
     return () => window.removeEventListener('hashchange', navigate);
-  }, [ready, saved, folders, request, baseline, saving, busy]);
+  }, [ready, saved, folders, saving, busy, open]);
   async function copyLocalLink(type: 'folder' | 'request', id: string) {
     const url = new URL(browser.runtime.getURL('/sidepanel.html'));
     url.hash = new URLSearchParams({ [type]: id }).toString();
