@@ -32,6 +32,7 @@ export type ResponseExtraction = {
 };
 export type RequestDefinition = {
   type: 'http';
+  workspaceId?: string;
   folderId?: string | null;
   id: string;
   name: string;

@@ -1,5 +1,20 @@
 # Development Progress
 
+## Phase 4 — Local workspaces (2026-10-29)
+
+- Added local workspace metadata, default migration, workspace CRUD, saved-item
+  ownership, cross-workspace moves, and saved-definition duplication.
+- Preserved existing request/folder IDs during migration and moves. Existing
+  environment, session, HTTP, and script paths remain in place.
+- Added workspace selection and actions in the header. Local links switch to the
+  item's workspace. No backend or authentication was added.
+- Follow-up audit fixes: serialized collection writes across extension pages,
+  validated ownership and repaired single-workspace partial migration, protected
+  stale request saves, confirmed folder links before switching, omitted sensitive
+  bodies from copies, and cleared request-scoped session data on workspace delete.
+- Formatting, lint, typecheck, and build passed. Chrome migration and interaction
+  acceptance remain pending. No automated tests were created.
+
 ## Phase 3 closure and handoff — 2026-10-21
 
 Phase 3 implementation work is closed by project decision. Source inspection and

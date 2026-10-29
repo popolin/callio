@@ -987,6 +987,8 @@ h3 {
   grid-row: 2;
 }
 .app-header {
+  display: flex;
+  align-items: center;
   padding: 9px 16px;
   min-height: 49px;
 }
@@ -1182,4 +1184,26 @@ h3 {
     opacity: 1;
     pointer-events: auto;
   }
+}
+.header-workspace {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-left: auto;
+  min-width: 0;
+}
+.header-workspace .workspace-switch {
+  width: auto;
+  max-width: min(40vw, 260px);
+  padding: 0.3rem 0.5rem;
+  border-color: transparent;
+  background: transparent;
+  color: #aeb9c9;
+  font-size: 12px;
+  font-weight: 400;
+}
+.workspace-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

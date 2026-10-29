@@ -1,5 +1,24 @@
 # Callio Architecture
 
+## Phase 4 — Local workspaces
+
+`callio:workspaces:v1` stores workspace IDs, names, and the active ID. Requests and
+folders retain their existing storage keys and IDs and gain `workspaceId`. On first
+load, existing saved items are assigned to a new Default workspace in a coordinated
+local-storage write. Sensitive request bodies remain in session storage. The
+existing context, execution, script, and authentication stores are unchanged.
+
+The sidebar filters items to the active workspace. Moving a request preserves its
+ID and places it at the destination root; moving a folder preserves its subtree and
+IDs. Duplication generates fresh IDs and copies saved definitions only. No backend
+or authentication is involved. Existing local links resolve by item ID and switch
+to the owning workspace. Local collection writes use the browser Web Locks API to
+serialize read-modify-write operations across extension pages. Loading rejects
+invalid ownership, and a partial migration with one workspace repairs missing
+assignments. Workspace deletion also removes request-scoped session credentials
+and overrides. Context and session writes outside collection operations still have
+no general cross-panel merge mechanism.
+
 The initial sections record the Phase 0 spike and are historical where superseded
 by later phase sections. The Phase 3 sections describe the current script boundary,
 execution flow, and compatibility limits. Implementation closure does not imply
