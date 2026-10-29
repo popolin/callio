@@ -16,12 +16,20 @@ import {
   loadRequests,
   saveRequest,
   loadFolders,
+  loadWorkspaces,
+  setActiveWorkspace,
+  createWorkspace,
+  renameWorkspace,
+  duplicateWorkspace,
+  deleteWorkspace,
   type Folder,
+  type WorkspaceState,
 } from '../../lib/client/storage';
 import { responseDisplay, sensitiveKey } from '../../lib/client/privacy';
 import { RequestHeader } from './RequestHeader';
 import { WorkspaceLayout } from './WorkspaceLayout';
 import { SavedRequests } from './SavedRequests';
+import { SidebarMenu } from './SidebarMenu';
 import { RequestAuthEditor } from './RequestAuthEditor';
 import { RequestTools } from './RequestTools';
 import type { SandboxConsoleEvent } from '../../lib/sandbox';
@@ -133,6 +141,9 @@ function App() {
   const [request, setRequest] = useState<RequestDefinition>(newRequest);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [saved, setSaved] = useState<RequestDefinition[]>([]);
+  const [workspaceState, setWorkspaceState] = useState<WorkspaceState | null>(null);
+  const [workspaceMenu, setWorkspaceMenu] = useState<'switch' | 'actions' | null>(null);
+  const activeWorkspaceId = workspaceState?.activeId ?? '';
   const [baseline, setBaseline] = useState('');
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState('Params');
@@ -156,6 +167,10 @@ function App() {
   const sidebarBusy = useRef(false);
   const handledLink = useRef<string | null>(null);
   const dirty = baseline ? JSON.stringify(request) !== baseline : true;
+  const pristineDraft =
+    !baseline &&
+    JSON.stringify({ ...request, id: '', workspaceId: undefined, folderId: null }) ===
+      JSON.stringify({ ...newRequest(), id: '', workspaceId: undefined });
   const hasPreScript = !!request.preScript?.trim();
   const hasPostScript = !!request.postScript?.trim();
   const configuredTabs: Record<string, boolean> = {
@@ -195,12 +210,18 @@ function App() {
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [environmentEditor, saveShortcut]);
   useEffect(() => {
-    void Promise.all([loadRequests(), loadContext(), loadFolders()])
-      .then(async ([rows, [config, session], folders]) => {
+    void loadWorkspaces()
+      .then(async (workspaceState) => {
+        const [rows, [config, session], folders] = await Promise.all([
+          loadRequests(),
+          loadContext(),
+          loadFolders(),
+        ]);
         const migrated = migrateRequests(rows, config, session);
         await saveSession(session);
         setSaved(migrated);
         setFolders(folders);
+        setWorkspaceState(workspaceState);
         setConfig(config);
         setSession(session);
         setReady(true);
@@ -215,9 +236,10 @@ function App() {
   const open = useCallback(
     (next: RequestDefinition, isSaved = false) => {
       if (busyRef.current || saving) return false;
-      const initial = newRequest();
       const pristine =
-        JSON.stringify({ ...request, id: '' }) === JSON.stringify({ ...initial, id: '' });
+        !baseline &&
+        JSON.stringify({ ...request, id: '', workspaceId: undefined, folderId: null }) ===
+          JSON.stringify({ ...newRequest(), id: '', workspaceId: undefined });
       if (dirty && !pristine && !confirm('Discard unsaved changes?')) return false;
       setRequest(structuredClone(next));
       setExpandedScripts({ pre: false, post: false });
@@ -229,13 +251,12 @@ function App() {
       setNotice('');
       return true;
     },
-    [saving, request, dirty],
+    [saving, request, dirty, baseline],
   );
   useEffect(() => {
     if (!ready) return;
     const navigate = () => {
       if (handledLink.current === location.hash || busyRef.current || saving) return;
-      handledLink.current = location.hash;
       const params = new URLSearchParams(location.hash.slice(1));
       const id = params.get('request');
       if (id) {
@@ -244,16 +265,33 @@ function App() {
           setError('This local request link is unavailable on this installation.');
           return;
         }
-        open(target, true);
+        if (!open(target, true)) return;
+        handledLink.current = location.hash;
+        if (target.workspaceId && target.workspaceId !== activeWorkspaceId)
+          void setActiveWorkspace(target.workspaceId)
+            .then(setWorkspaceState)
+            .catch((error: unknown) => setError(String(error)));
       } else if (params.has('folder')) {
-        if (!folders.some((folder) => folder.id === params.get('folder')))
-          setError('This local folder link is unavailable on this installation.');
+        const target = folders.find((folder) => folder.id === params.get('folder'));
+        if (!target) setError('This local folder link is unavailable on this installation.');
+        else if (target.workspaceId && target.workspaceId !== activeWorkspaceId) {
+          if (dirty && !pristineDraft && !confirm('Discard unsaved changes?')) return;
+          void setActiveWorkspace(target.workspaceId)
+            .then((next) => {
+              setWorkspaceState(next);
+              setRequest({ ...newRequest(), workspaceId: next.activeId });
+              setBaseline('');
+              setResult(null);
+              handledLink.current = location.hash;
+            })
+            .catch((error: unknown) => setError(String(error)));
+        } else handledLink.current = location.hash;
       }
     };
     navigate();
     window.addEventListener('hashchange', navigate);
     return () => window.removeEventListener('hashchange', navigate);
-  }, [ready, saved, folders, saving, busy, open]);
+  }, [ready, saved, folders, saving, busy, open, activeWorkspaceId, dirty, pristineDraft]);
   async function copyLocalLink(type: 'folder' | 'request', id: string) {
     const url = new URL(browser.runtime.getURL('/sidepanel.html'));
     url.hash = new URLSearchParams({ [type]: id }).toString();
@@ -274,10 +312,14 @@ function App() {
     try {
       await action();
       const [rows, nextFolders] = await Promise.all([loadRequests(), loadFolders()]);
+      setWorkspaceState(await loadWorkspaces());
       setSaved(config ? migrateRequests(rows, config, session) : rows);
       setFolders(nextFolders);
       const persisted = rows.find((row) => row.id === request.id);
-      if (!persisted && saved.some((row) => row.id === request.id)) {
+      if (
+        (!persisted && saved.some((row) => row.id === request.id)) ||
+        (persisted && persisted.workspaceId !== activeWorkspaceId)
+      ) {
         setRequest(newRequest());
         setBaseline('');
         setResult(null);
@@ -291,7 +333,11 @@ function App() {
             : null;
         const renamed =
           persisted && saved.find((row) => row.id === request.id)?.name !== persisted.name;
-        const patch = { folderId, ...(renamed ? { name: persisted.name } : {}) };
+        const patch = {
+          folderId,
+          workspaceId: persisted?.workspaceId ?? activeWorkspaceId,
+          ...(renamed ? { name: persisted.name } : {}),
+        };
         setRequest((value) => ({ ...value, ...patch }));
         if (baseline) setBaseline(JSON.stringify({ ...JSON.parse(baseline), ...patch }));
       }
@@ -619,6 +665,72 @@ function App() {
     }
     return mutateSidebar(() => renameRequest(request.id, name));
   }
+  async function changeWorkspace(id: string) {
+    if (!workspaceState || id === workspaceState.activeId || busy || saving) return;
+    if (dirty && !pristineDraft && !confirm('Discard unsaved changes?')) return;
+    try {
+      setWorkspaceState(await setActiveWorkspace(id));
+      setRequest({ ...newRequest(), workspaceId: id });
+      setBaseline('');
+      setResult(null);
+      setConsoleEntries([]);
+      setAssertions([]);
+      setError('');
+    } catch (error) {
+      setError(String(error));
+    }
+  }
+  async function workspaceAction(action: () => Promise<WorkspaceState>) {
+    if (busy || saving) return;
+    if (dirty && !pristineDraft && !confirm('Discard unsaved changes?')) return;
+    try {
+      setSaving(true);
+      const next = await action();
+      const [rows, nextFolders, [, freshSession]] = await Promise.all([
+        loadRequests(),
+        loadFolders(),
+        loadContext(),
+      ]);
+      setWorkspaceState(next);
+      setSaved(config ? migrateRequests(rows, config, freshSession) : rows);
+      setFolders(nextFolders);
+      setSession(freshSession);
+      setRequest({ ...newRequest(), workspaceId: next.activeId });
+      setBaseline('');
+      setResult(null);
+      setConsoleEntries([]);
+      setAssertions([]);
+      setError('');
+    } catch (error) {
+      // A local write may have completed before a later session write failed.
+      try {
+        const [next, rows, nextFolders, [, freshSession]] = await Promise.all([
+          loadWorkspaces(),
+          loadRequests(),
+          loadFolders(),
+          loadContext(),
+        ]);
+        setWorkspaceState(next);
+        setSaved(config ? migrateRequests(rows, config, freshSession) : rows);
+        setFolders(nextFolders);
+        setSession(freshSession);
+      } catch {
+        /* Preserve the original error. */
+      }
+      setError(String(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+  async function renameActiveWorkspace(name: string) {
+    if (!workspaceState || busy || saving) return;
+    try {
+      setWorkspaceState(await renameWorkspace(workspaceState.activeId, name));
+      setError('');
+    } catch (error) {
+      setError(String(error));
+    }
+  }
   async function save(name?: string) {
     if (!ready || busyRef.current || saving || requestSaveInFlight.current) return;
     requestSaveInFlight.current = true;
@@ -630,7 +742,10 @@ function App() {
       if (!snapshot.name.trim()) throw new Error('Give the request a name.');
       // URLs may begin with a variable; saving validates their template form.
       if (config) await saveContext(config, session);
-      const rows = await saveRequest(snapshot);
+      const rows = await saveRequest({
+        ...snapshot,
+        workspaceId: snapshot.workspaceId ?? activeWorkspaceId,
+      });
       setSaved(config ? migrateRequests(rows, config, session) : rows);
       setBaseline(JSON.stringify(snapshot));
       setNotice('');
@@ -657,11 +772,84 @@ function App() {
         <h1>
           Callio<span>API CLIENT</span>
         </h1>
+        {workspaceState && (
+          <div className="header-workspace">
+            <SidebarMenu
+              label="Switch workspace"
+              icon={
+                <span className="workspace-name">
+                  {workspaceState.workspaces.find((w) => w.id === workspaceState.activeId)?.name}
+                </span>
+              }
+              actions={workspaceState.workspaces.map((w) => ({
+                label: w.name,
+                run: () => {
+                  void changeWorkspace(w.id);
+                },
+              }))}
+              disabled={busy || saving}
+              open={workspaceMenu === 'switch'}
+              onToggle={() => setWorkspaceMenu(workspaceMenu === 'switch' ? null : 'switch')}
+              onClose={() => setWorkspaceMenu(null)}
+              className="workspace-switch"
+            />
+            <SidebarMenu
+              label="Workspace actions"
+              actions={[
+                {
+                  label: 'New',
+                  run: () => {
+                    void workspaceAction(() => createWorkspace());
+                  },
+                },
+                {
+                  label: 'Rename',
+                  run: () => {
+                    const name = prompt(
+                      'Workspace name',
+                      workspaceState.workspaces.find((w) => w.id === workspaceState.activeId)?.name,
+                    );
+                    if (name !== null) void renameActiveWorkspace(name);
+                  },
+                },
+                {
+                  label: 'Duplicate',
+                  run: () => {
+                    void workspaceAction(() => duplicateWorkspace(workspaceState.activeId));
+                  },
+                },
+                'separator',
+                {
+                  label: 'Delete',
+                  danger: true,
+                  disabled: workspaceState.workspaces.length === 1,
+                  run: () => {
+                    const id = workspaceState.activeId;
+                    const count = saved.filter((r) => r.workspaceId === id).length;
+                    const folderCount = folders.filter((f) => f.workspaceId === id).length;
+                    if (
+                      confirm(
+                        `Delete this workspace, ${folderCount} folder(s) and ${count} request(s)? This cannot be undone.`,
+                      )
+                    )
+                      void workspaceAction(() => deleteWorkspace(id));
+                  },
+                },
+              ]}
+              disabled={busy || saving}
+              open={workspaceMenu === 'actions'}
+              onToggle={() => setWorkspaceMenu(workspaceMenu === 'actions' ? null : 'actions')}
+              onClose={() => setWorkspaceMenu(null)}
+            />
+          </div>
+        )}
       </header>
       <WorkspaceLayout
         hidden={false}
         sidebar={(collapseControl) => (
           <SavedRequests
+            workspaces={workspaceState?.workspaces ?? []}
+            activeWorkspaceId={activeWorkspaceId}
             collapseControl={collapseControl}
             environmentControls={
               config && (
@@ -686,14 +874,14 @@ function App() {
                 </fieldset>
               )
             }
-            requests={saved}
-            folders={folders}
+            requests={saved.filter((r) => r.workspaceId === activeWorkspaceId)}
+            folders={folders.filter((f) => f.workspaceId === activeWorkspaceId)}
             currentId={request.id}
             disabled={busy || saving || !!environmentEditor}
             ready={ready}
             onOpen={(row) => open(row, true)}
             onCreate={(folderId) => {
-              open({ ...newRequest(), folderId });
+              open({ ...newRequest(), folderId, workspaceId: activeWorkspaceId });
             }}
             onMutation={mutateSidebar}
             onCopyLink={(type, id) => {

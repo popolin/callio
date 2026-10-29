@@ -6,10 +6,13 @@ import {
   duplicateFolder,
   duplicateRequest,
   moveRequest,
+  moveRequestToWorkspace,
+  moveFolderToWorkspace,
   putFolder,
   removeFolder,
   renameRequest,
   type Folder,
+  type Workspace,
 } from '../../lib/client/storage';
 import { SidebarMenu, type SidebarAction } from './SidebarMenu';
 
@@ -58,9 +61,13 @@ export function SavedRequests({
   onCopyLink,
   collapseControl,
   environmentControls,
+  workspaces,
+  activeWorkspaceId,
 }: {
   collapseControl?: ReactNode;
   environmentControls?: ReactNode;
+  workspaces: Workspace[];
+  activeWorkspaceId: string;
   requests: RequestDefinition[];
   folders: Folder[];
   currentId: string;
@@ -160,7 +167,12 @@ export function SavedRequests({
       onCreate(parent);
       return;
     }
-    const folder = { id: crypto.randomUUID(), name: 'New folder', parentId: parent };
+    const folder = {
+      id: crypto.randomUUID(),
+      name: 'New folder',
+      parentId: parent,
+      workspaceId: activeWorkspaceId,
+    };
     if (await onMutation(() => putFolder(folder))) {
       expandAncestors(parent);
       setSelected(folder.id);
@@ -276,6 +288,14 @@ export function SavedRequests({
               },
               'separator',
               { label: 'Rename', run: () => startRename('folder', folder) },
+              ...workspaces
+                .filter((w) => w.id !== activeWorkspaceId)
+                .map((w): SidebarAction => ({
+                  label: `Move to ${w.name}`,
+                  run: () => {
+                    void onMutation(() => moveFolderToWorkspace(folder.id, w.id));
+                  },
+                })),
               {
                 label: 'Duplicate',
                 run: () => {
@@ -371,6 +391,14 @@ export function SavedRequests({
               { label: 'Copy link', run: () => onCopyLink('request', request.id) },
               'separator',
               { label: 'Rename', run: () => startRename('request', request) },
+              ...workspaces
+                .filter((w) => w.id !== activeWorkspaceId)
+                .map((w): SidebarAction => ({
+                  label: `Move to ${w.name}`,
+                  run: () => {
+                    void onMutation(() => moveRequestToWorkspace(request.id, w.id));
+                  },
+                })),
               {
                 label: 'Duplicate',
                 run: () => {

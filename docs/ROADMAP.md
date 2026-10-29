@@ -53,7 +53,8 @@ backend implementation belong to this stage. See `PROGRESS.md` and `CODE_QUALITY
 
 ## Phase 4 — Backend and Sharing
 
-Status: not started. No backend or cross-user sharing exists.
+Status: local workspaces implemented by later scoped request; Chrome acceptance
+pending. Backend and cross-user sharing have not started.
 
 ## Phase 5 — GitHub Integration
 
