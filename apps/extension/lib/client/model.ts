@@ -32,6 +32,7 @@ export type ResponseExtraction = {
 };
 export type RequestDefinition = {
   type: 'http';
+  revision?: number;
   workspaceId?: string;
   folderId?: string | null;
   id: string;
@@ -73,6 +74,7 @@ export const pair = (): Pair => ({
 });
 export const newRequest = (): RequestDefinition => ({
   type: 'http',
+  revision: 0,
   folderId: null,
   id: crypto.randomUUID(),
   name: 'Untitled request',

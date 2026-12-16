@@ -6,3 +6,18 @@ node_modules/
 .env
 .env.*
 !.env.example
+
+# Local credentials and key material
+*.pem
+*.p12
+*.pfx
+*.key
+*.crt
+*.sqlite
+*.sqlite3
+
+# Internal planning and manual validation notes
+docs/PRODUCT_SPEC.md
+docs/ROADMAP.md
+docs/PROGRESS.md
+docs/*_VALIDATION.md

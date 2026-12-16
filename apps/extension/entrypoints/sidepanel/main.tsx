@@ -43,6 +43,8 @@ import {
 } from '../../lib/client/scripts';
 import { EnvironmentEditor } from './EnvironmentEditor';
 import { ContextManager } from './ContextManager';
+import { CallioAccount } from './CallioAccount';
+import { SharedWorkspaces } from './SharedWorkspaces';
 import {
   loadContext,
   saveContext,
@@ -336,6 +338,7 @@ function App() {
         const patch = {
           folderId,
           workspaceId: persisted?.workspaceId ?? activeWorkspaceId,
+          ...(persisted ? { revision: persisted.revision } : {}),
           ...(renamed ? { name: persisted.name } : {}),
         };
         setRequest((value) => ({ ...value, ...patch }));
@@ -747,7 +750,10 @@ function App() {
         workspaceId: snapshot.workspaceId ?? activeWorkspaceId,
       });
       setSaved(config ? migrateRequests(rows, config, session) : rows);
-      setBaseline(JSON.stringify(snapshot));
+      const persisted = rows.find((row) => row.id === snapshot.id);
+      const savedSnapshot = { ...snapshot, revision: persisted?.revision };
+      setRequest(savedSnapshot);
+      setBaseline(JSON.stringify(savedSnapshot));
       setNotice('');
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Could not save request.');
@@ -844,6 +850,13 @@ function App() {
           </div>
         )}
       </header>
+      <CallioAccount />
+      <SharedWorkspaces
+        localRequest={request}
+        onOpenLocalCopy={(copy) => {
+          open({ ...copy, workspaceId: activeWorkspaceId });
+        }}
+      />
       <WorkspaceLayout
         hidden={false}
         sidebar={(collapseControl) => (

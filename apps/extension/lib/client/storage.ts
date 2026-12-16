@@ -201,6 +201,7 @@ function valid(value: unknown): value is RequestDefinition {
     (row.workspaceId === undefined || typeof row.workspaceId === 'string') &&
     (row.folderId === undefined || row.folderId === null || typeof row.folderId === 'string') &&
     typeof row.id === 'string' &&
+    (row.revision === undefined || (Number.isSafeInteger(row.revision) && row.revision >= 0)) &&
     typeof row.name === 'string' &&
     typeof row.url === 'string' &&
     methods.includes(row.method) &&
@@ -228,7 +229,12 @@ export async function loadRequests(): Promise<RequestDefinition[]> {
   if (!Array.isArray(value) || !value.every(valid))
     throw new Error('Saved request data is invalid. Storage was left unchanged.');
   const rows: RequestDefinition[] = value.map((row) =>
-    withoutLegacyMarkers({ ...row, type: 'http', folderId: row.folderId ?? null }),
+    withoutLegacyMarkers({
+      ...row,
+      type: 'http',
+      revision: row.revision ?? 1,
+      folderId: row.folderId ?? null,
+    }),
   );
   const stored = session[bodySessionKey];
   const bodies: Record<string, string> =
@@ -314,8 +320,13 @@ async function saveRequestUnlocked(request: RequestDefinition): Promise<RequestD
   )
     throw new Error('Selected folder no longer exists.');
   const index = rows.findIndex((row) => row.id === clean.id);
+  if (index === -1 && (clean.revision ?? 0) > 0)
+    throw new Error('Request was deleted. Reopen the collection before saving.');
   if (index !== -1 && rows[index]!.workspaceId !== clean.workspaceId)
     throw new Error('Request moved to another workspace. Reopen it before saving.');
+  if (index !== -1 && (rows[index]!.revision ?? 1) !== (clean.revision ?? 0))
+    throw new Error('Request changed in another panel. Reopen it before saving.');
+  clean.revision = index === -1 ? 1 : (rows[index]!.revision ?? 1) + 1;
   if (index === -1) rows.push(clean);
   else rows[index] = clean;
   await persistRequests(rows);
@@ -403,7 +414,9 @@ async function moveRequestUnlocked(id: string, folderId: string | null): Promise
   )
     throw new Error('Destination folder no longer exists.');
   if (!requests.some((r) => r.id === id)) throw new Error('Request no longer exists.');
-  await persistRequests(requests.map((r) => (r.id === id ? { ...r, folderId } : r)));
+  await persistRequests(
+    requests.map((r) => (r.id === id ? { ...r, folderId, revision: (r.revision ?? 1) + 1 } : r)),
+  );
 }
 async function removeFolderUnlocked(id: string): Promise<void> {
   const [requests, folders] = await Promise.all([loadRequests(), loadFolders()]);
@@ -427,13 +440,18 @@ async function renameRequestUnlocked(id: string, name: string): Promise<void> {
   if (!name.trim()) throw new Error('Give the request a name.');
   const rows = await loadRequests();
   if (!rows.some((r) => r.id === id)) throw new Error('Request no longer exists.');
-  await persistRequests(rows.map((r) => (r.id === id ? { ...r, name: name.trim() } : r)));
+  await persistRequests(
+    rows.map((r) =>
+      r.id === id ? { ...r, name: name.trim(), revision: (r.revision ?? 1) + 1 } : r,
+    ),
+  );
 }
 function copiedRequest(
   source: RequestDefinition,
   folderId = source.folderId ?? null,
 ): RequestDefinition {
   const copy = sanitizedRequest({ ...structuredClone(source), id: crypto.randomUUID(), folderId });
+  copy.revision = 1;
   if (copy.body.sensitive) copy.body.text = '';
   // Definitions only: no session APIs, response objects or runtime credentials.
   for (const rows of [copy.params, copy.headers, copy.variables ?? [], copy.extractions ?? []])

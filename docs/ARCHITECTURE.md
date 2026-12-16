@@ -1,5 +1,157 @@
 # Callio Architecture
 
+## Phase 5.4 — Shared content synchronization
+
+Shared workspaces use separate API-backed content. Authenticated members fetch a
+consistent workspace snapshot from `GET /workspaces/:workspaceId/content`.
+The snapshot holds a workspace row lock while rechecking active membership, so
+removal cannot race a content read after the initial route guard.
+Owners and Editors can create, update, move, duplicate, and soft-delete folders
+and requests through per-resource routes. Viewers can read only. Every mutation
+rechecks membership while holding the workspace row lock, changes the resource
+in one transaction, increments the workspace change sequence, and appends a
+change record. Request and folder updates compare resource versions; deleting
+a folder tree also compares the workspace version. Unrelated request edits do
+not replace the whole collection.
+
+The side panel keeps shared content separate from Chrome local workspace
+storage. It polls the selected workspace every 20 seconds and retains dirty
+drafts when remote content changes. A stale save receives a conflict; the user
+must compare and retry. Offline writes are not queued. The shared editor is a
+JSON definition editor; a selected shared request can be opened as an unsaved
+local copy for execution. Importing a local request into a shared draft requires
+an explicit action. Publishing shows the complete outgoing JSON in a review
+area and needs a second confirmation. The backend rejects literal values in
+credential-related fields; body and script text are user-authored and require
+human review because secrets can appear anywhere in them. No request execution
+result or Callio session token is sent in shared content.
+
+Live PostgreSQL, two-account, and Chrome regression verification remains
+pending. See `docs/PHASE_5_4_VALIDATION.md`.
+
+Local request saves also compare a per-request revision under the existing
+browser collection lock. A stale editor or a request deleted in another panel
+now reports a conflict instead of replacing the latest local row.
+
+## Minimal extension authentication for Phase 5.3 validation
+
+The side panel now starts the existing GitHub OAuth flow through
+`chrome.identity.launchWebAuthFlow`, exchanges the one-time ticket with the
+backend, and stores the opaque Callio session token in `chrome.storage.session`.
+It restores the current user with `GET /auth/me` when reopened, clears expired
+or rejected sessions, and offers sign out through `POST /auth/logout`. The
+account UI does not alter local workspaces or saved request definitions. The
+API origin is configured at extension build time with `WXT_CALLIO_API_URL` and
+defaults to `http://localhost:3000` for development. The exact manual API
+sequence is in `docs/PHASE_5_3_VALIDATION.md`.
+
+Editors may rename shared workspace metadata with a current version. The
+service rechecks membership under a workspace row lock, so role changes take
+effect on subsequent mutations. Deletion and membership management remain
+owner-only. Live OAuth, two-user API, and browser regression checks remain
+pending until the required infrastructure and accounts are available.
+
+## Phase 5.3 — Shared workspace metadata and permissions
+
+PostgreSQL tables, columns, enum types, indexes, and constraints use snake case.
+Prisma retains the existing application model and field names through database
+maps. Migration `20261029030000_snake_case` renames existing objects in place
+after the earlier migrations, preserving rows and applied migration checksums.
+
+Authenticated users can create and list shared workspaces. Creation inserts the
+workspace, its sole owner membership, and its first change record atomically.
+Workspace reads are scoped to active membership. Owners alone may rename or soft
+delete a workspace; rename requires the current version and returns a conflict on
+a stale edit. All nested routes reject deleted workspaces. No folder, request,
+script, environment, or credential data is uploaded by these endpoints.
+
+A partial PostgreSQL unique index limits each workspace to one OWNER membership.
+The migration checks existing rows for invalid ownership before creating the index.
+Owner mutations lock the workspace row and recheck ownership in the transaction.
+Invitation acceptance also locks that row before adding a membership, so deletion
+cannot race acceptance. Ownership transfer demotes the old owner before promoting
+the new owner within one transaction. Workspace metadata and membership mutations
+increment `version` and `changeSeq` and append `WorkspaceChange` rows for future
+sync. API responses serialize `changeSeq` as a decimal string.
+
+Editors and viewers can read workspace metadata and members. Content modification
+is reserved for owner and editor, but content endpoints are not part of Phase 5.3.
+Local workspaces remain in the extension's existing storage. Chrome extension
+login, restoration, and logout are pending end-to-end integration verification in
+Phase 5.5, after the UI exists.
+
+## Phase 5.1–5.2 audit follow-up
+
+The API validates configuration before startup, requires a database connection
+before listening, checks it on `/health`, and closes Prisma on shutdown. In
+production, missing OAuth settings prevent startup; development may start without
+them and returns 503 for sign in. OAuth initiation has a per-process, per-address
+rate limit plus a database-wide active-flow cap guarded by a PostgreSQL advisory
+lock. Expired flows are removed on new sign in attempts. Production ingress must
+also rate limit requests and supply the real client address. Owner mutations lock
+the workspace row and recheck `ownerId` inside the same transaction. Pending
+invitations can be revoked. Live migration, GitHub, and Chrome checks remain
+unverified until disposable infrastructure is available.
+
+## Phase 5.2 — Identity and membership
+
+The API uses GitHub's OAuth authorization-code flow with state and PKCE. The
+backend keeps the GitHub client secret and exchanges the GitHub code, reads the
+GitHub numeric user ID, and discards the GitHub token. A database-backed flow
+record makes the callback single use. The callback redirects to one configured
+Chrome identity URL with a two-minute, single-use ticket; `POST /auth/exchange`
+turns that ticket into a 30-day opaque Callio bearer token. Only its SHA-256 hash
+is stored. The extension stores the token in `chrome.storage.session`.
+`POST /auth/renew` rotates a valid session token; `POST /auth/logout` revokes
+it. Each Chrome installation has an independent session. The minimal side
+panel account control now connects to this flow.
+
+`GET /auth/me` requires a Callio bearer token. Workspace routes check active
+membership and reject deleted workspaces. Owners can invite an existing Callio
+user by GitHub login, change editor/viewer roles, remove members, and transfer
+ownership. Invitations carry a seven-day single-use token tied to the invitee's
+stable GitHub ID; the owner shares it out of band and the invitee calls
+`POST /invitations/accept`. Users must sign in to Callio before being invited in
+this stage. Owner transfer updates the workspace owner and both memberships in a
+serializable transaction. Shared workspace metadata CRUD is described above;
+definition sync remains a later stage.
+
+Configuration requires `DATABASE_URL`, `GITHUB_CLIENT_ID`,
+`GITHUB_CLIENT_SECRET`, `GITHUB_CALLBACK_URL`, and
+`EXTENSION_REDIRECT_URL`, and `EXTENSION_ORIGIN` for browser CORS. The callback must be HTTPS outside localhost; the
+extension redirect must be a fixed `https://*.chromiumapp.org` URL. The API never
+accepts an arbitrary return URL from the caller. Deploy behind TLS and configure
+the exact callback in the GitHub OAuth app. There is no password login or GitHub
+PR access.
+
+## Phase 5.1 — Shared workspace foundation
+
+`apps/api` is a NestJS application with PostgreSQL and Prisma. Its first migration
+defines users, hashed API sessions, workspaces, memberships, invitations, folders,
+request definitions, and a per-workspace change sequence. Folder parents and request
+folders use composite foreign keys to prevent cross-workspace references. The API
+now exposes authentication and shared workspace metadata endpoints in addition
+to `GET /health`. A database is required before applying migrations.
+
+`packages/shared-contracts` defines the versioned payload that a future publishing
+flow may send. Its runtime validator rejects unknown fields, invalid identifiers,
+broken folder references, folder cycles, and literal auth credential fields. It
+does not determine whether arbitrary URL, body, header, parameter, variable, or
+script text contains a secret. The future extension review must show the exact
+outgoing payload and require the user to remove private literals before upload.
+The backend must enforce payload size limits and authorization when endpoints are
+added. No publish path is connected yet.
+
+Local storage keys `callio:workspaces:v1`, `callio:folders:v1`,
+`callio:requests:v1`, `callio:context:v1`, and session keys remain unchanged.
+Shared data will use separate API-backed state; no local workspace is migrated or
+uploaded automatically. Publishing will copy definitions to new server IDs and
+retain the local source. A later explicit migration may add a local server-ID map
+under a new versioned key without rewriting the existing arrays.
+
+The previous roadmap numbers GitHub PR integration as Phase 5. This backend work
+uses the newer Phase 5 label from the current brief; PR integration is deferred.
+
 ## Phase 4 — Local workspaces
 
 `callio:workspaces:v1` stores workspace IDs, names, and the active ID. Requests and

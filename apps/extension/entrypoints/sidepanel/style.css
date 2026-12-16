@@ -69,6 +69,40 @@ header {
   padding: 16px;
   border-bottom: 1px solid #2a3342;
 }
+.callio-account {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid #2a3342;
+  font-size: 12px;
+}
+.callio-account-error {
+  flex-basis: 100%;
+  color: #ffb4b4;
+}
+.shared-workspaces {
+  margin: 12px 16px;
+}
+.shared-workspaces .actions {
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.shared-list {
+  max-height: 220px;
+  overflow-y: auto;
+}
+.shared-list > div {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin: 4px 0;
+}
+.shared-draft textarea {
+  width: 100%;
+  font-family: ui-monospace, monospace;
+}
 h1 {
   font-size: 23px;
   margin: 0;

@@ -1,0 +1,180 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum WorkspaceRole {
+  OWNER
+  EDITOR
+  VIEWER
+
+  @@map("workspace_role")
+}
+
+enum ChangeEntity {
+  WORKSPACE
+  FOLDER
+  REQUEST
+  MEMBERSHIP
+
+  @@map("change_entity")
+}
+
+enum ChangeOperation {
+  UPSERT
+  DELETE
+
+  @@map("change_operation")
+}
+
+model User {
+  id              String                @id @default(uuid()) @db.Uuid
+  githubId        String                @unique @map("github_id")
+  githubLogin     String?               @unique @map("github_login")
+  displayName     String                @map("display_name")
+  avatarUrl       String?               @map("avatar_url")
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+  ownedWorkspaces Workspace[]           @relation("WorkspaceOwner")
+  memberships     WorkspaceMembership[]
+  sessions        AuthSession[]
+  oauthFlows      OAuthFlow[]
+  sentInvitations WorkspaceInvitation[] @relation("Inviter")
+
+  @@map("users")
+}
+
+model OAuthFlow {
+  id             String    @id @default(uuid()) @db.Uuid
+  stateHash      String    @unique @map("state_hash")
+  codeVerifier   String    @map("code_verifier")
+  ticketHash     String?   @unique @map("ticket_hash")
+  userId         String?   @map("user_id") @db.Uuid
+  expiresAt      DateTime  @map("expires_at")
+  callbackUsedAt DateTime? @map("callback_used_at")
+  redeemedAt     DateTime? @map("redeemed_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  user           User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@map("oauth_flows")
+}
+
+model AuthSession {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  expiresAt  DateTime  @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastUsedAt DateTime  @default(now()) @map("last_used_at")
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("auth_sessions")
+}
+
+model Workspace {
+  id          String                @id @default(uuid()) @db.Uuid
+  name        String
+  ownerId     String                @map("owner_id") @db.Uuid
+  version     Int                   @default(1)
+  changeSeq   BigInt                @default(0) @map("change_seq")
+  createdAt   DateTime              @default(now()) @map("created_at")
+  updatedAt   DateTime              @updatedAt @map("updated_at")
+  deletedAt   DateTime?             @map("deleted_at")
+  owner       User                  @relation("WorkspaceOwner", fields: [ownerId], references: [id])
+  memberships WorkspaceMembership[]
+  invitations WorkspaceInvitation[]
+  folders     Folder[]
+  requests    RequestDefinition[]
+  changes     WorkspaceChange[]
+
+  @@index([ownerId])
+  @@map("workspaces")
+}
+
+model WorkspaceMembership {
+  workspaceId String        @map("workspace_id") @db.Uuid
+  userId      String        @map("user_id") @db.Uuid
+  role        WorkspaceRole
+  joinedAt    DateTime      @default(now()) @map("joined_at")
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, userId])
+  @@index([userId])
+  @@map("workspace_memberships")
+}
+
+model WorkspaceInvitation {
+  id          String        @id @default(uuid()) @db.Uuid
+  workspaceId String        @map("workspace_id") @db.Uuid
+  githubId    String        @map("github_id")
+  role        WorkspaceRole
+  tokenHash   String        @unique @map("token_hash")
+  expiresAt   DateTime      @map("expires_at")
+  acceptedAt  DateTime?     @map("accepted_at")
+  inviterId   String        @map("inviter_id") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at")
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  inviter     User          @relation("Inviter", fields: [inviterId], references: [id])
+
+  @@index([workspaceId, githubId])
+  @@map("workspace_invitations")
+}
+
+model Folder {
+  id          String              @id @default(uuid()) @db.Uuid
+  workspaceId String              @map("workspace_id") @db.Uuid
+  parentId    String?             @map("parent_id") @db.Uuid
+  name        String
+  version     Int                 @default(1)
+  createdAt   DateTime            @default(now()) @map("created_at")
+  updatedAt   DateTime            @updatedAt @map("updated_at")
+  deletedAt   DateTime?           @map("deleted_at")
+  workspace   Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  parent      Folder?             @relation("FolderTree", fields: [workspaceId, parentId], references: [workspaceId, id])
+  children    Folder[]            @relation("FolderTree")
+  requests    RequestDefinition[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, parentId])
+  @@map("folders")
+}
+
+model RequestDefinition {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  folderId    String?   @map("folder_id") @db.Uuid
+  name        String
+  method      String
+  definition  Json
+  version     Int       @default(1)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  folder      Folder?   @relation(fields: [workspaceId, folderId], references: [workspaceId, id])
+
+  @@index([workspaceId, folderId])
+  @@map("request_definitions")
+}
+
+model WorkspaceChange {
+  workspaceId String          @map("workspace_id") @db.Uuid
+  sequence    BigInt
+  entity      ChangeEntity
+  entityId    String          @map("entity_id") @db.Uuid
+  operation   ChangeOperation
+  version     Int
+  createdAt   DateTime        @default(now()) @map("created_at")
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, sequence])
+  @@map("workspace_changes")
+}

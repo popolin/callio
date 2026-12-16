@@ -10,13 +10,15 @@
   ],
   "scripts": {
     "dev": "npm run dev --workspace=apps/extension",
-    "build": "npm run build --workspace=apps/extension",
-    "typecheck": "npm run compile --workspace=apps/extension",
+    "build": "npm run build --workspace=apps/extension && npm run build --workspace=apps/api",
+    "typecheck": "npm run compile --workspace=apps/extension && npm run typecheck --workspace=packages/shared-contracts && npm run typecheck --workspace=apps/api",
+    "api:dev": "npm run start:dev --workspace=apps/api",
+    "api:build": "npm run build --workspace=apps/api",
     "mock:phase0": "node apps/extension/scripts/mock-server.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "format": "prettier --write 'apps/**/*.{ts,tsx,js,mjs,css,html,json}' eslint.config.js package.json",
-    "format:check": "prettier --check 'apps/**/*.{ts,tsx,js,mjs,css,html,json}' eslint.config.js package.json"
+    "format": "prettier --write 'apps/**/*.{ts,tsx,js,mjs,css,html,json}' 'packages/**/*.{ts,tsx,js,mjs,css,html,json}' eslint.config.js package.json",
+    "format:check": "prettier --check 'apps/**/*.{ts,tsx,js,mjs,css,html,json}' 'packages/**/*.{ts,tsx,js,mjs,css,html,json}' eslint.config.js package.json"
   },
   "license": "MIT",
   "devDependencies": {

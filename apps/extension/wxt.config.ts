@@ -5,7 +5,7 @@ export default defineConfig({
   manifest: {
     name: 'Callio — API Client',
     minimum_chrome_version: '116',
-    permissions: ['sidePanel', 'storage'],
+    permissions: ['sidePanel', 'storage', 'identity'],
     host_permissions: ['http://localhost/*', 'http://127.0.0.1/*', 'https://postman-echo.com/*'],
     // Declare eligibility for arbitrary APIs; Send requests only the chosen host.
     optional_host_permissions: ['http://*/*', 'https://*/*'],
